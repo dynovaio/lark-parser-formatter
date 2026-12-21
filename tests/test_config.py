@@ -24,7 +24,7 @@ class TestFormatterConfigDefaults:
         assert FormatterConfig().tab_width == 4
 
     def test_default_column_limit(self):
-        assert FormatterConfig().column_limit == 100
+        assert FormatterConfig().column_limit == 80
 
     def test_default_comment_style(self):
         assert FormatterConfig().comment_style == "//"
@@ -36,13 +36,13 @@ class TestFormatterConfigDefaults:
         assert FormatterConfig().min_empty_lines == 1
 
     def test_default_allow_short_rules(self):
-        assert FormatterConfig().allow_short_rules_on_a_single_line is True
+        assert FormatterConfig().allow_short_rules_on_a_single_line is False
 
     def test_default_allow_short_blocks(self):
-        assert FormatterConfig().allow_short_blocks_on_a_single_line is True
+        assert FormatterConfig().allow_short_blocks_on_a_single_line is False
 
     def test_default_single_line_overrules_hanging(self):
-        assert FormatterConfig().single_line_overrules_hanging_colon is True
+        assert FormatterConfig().single_line_overrules_hanging_colon is False
 
     def test_default_align_labels(self):
         assert FormatterConfig().align_labels is True
@@ -51,13 +51,13 @@ class TestFormatterConfigDefaults:
         assert FormatterConfig().align_first_tokens is False
 
     def test_default_grouped_alignments(self):
-        assert FormatterConfig().grouped_alignments is True
+        assert FormatterConfig().grouped_alignments is False
 
     def test_default_group_imports(self):
         assert FormatterConfig().group_imports is True
 
     def test_default_collapse_imports(self):
-        assert FormatterConfig().collapse_imports is False
+        assert FormatterConfig().collapse_imports is True
 
     def test_default_group_ignores(self):
         assert FormatterConfig().group_ignores is True
@@ -66,7 +66,7 @@ class TestFormatterConfigDefaults:
         assert FormatterConfig().lift_inline_comments is True
 
     def test_default_align_trailing_comments(self):
-        assert FormatterConfig().align_trailing_comments is False
+        assert FormatterConfig().align_trailing_comments is True
 
 
 class TestFormatterConfigOverrides:

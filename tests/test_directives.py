@@ -10,18 +10,17 @@ Covers:
 """
 
 import lark as lark_lib
-from lark import Lark, Tree, Token
+from lark import Lark, Token, Tree
 
 from lark_parser_formatter.api import format_text
 from lark_parser_formatter.config import FormatterConfig
 from lark_parser_formatter.directives import (
+    _get_import_full_path,
     _get_import_path,
     _get_import_symbol,
-    _is_relative_path,
     _has_alias,
-    _get_import_full_path,
+    _is_relative_path,
 )
-
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -29,7 +28,7 @@ from lark_parser_formatter.directives import (
 
 
 def cfg(**kw) -> FormatterConfig:
-    defaults = dict(allow_short_rules_on_a_single_line=False)
+    defaults = {"allow_short_rules_on_a_single_line": False}
     defaults.update(kw)
     return FormatterConfig(**defaults)  # type: ignore[arg-type]
 
@@ -37,8 +36,8 @@ def cfg(**kw) -> FormatterConfig:
 def _parse_import_tree(import_stmt: str) -> Tree:
     """Parse a single %import statement and return the import Tree node."""
     full_grammar = f'start: r\nr: "x"\n{import_stmt}\n'
-    from lark_parser_formatter.comments import CommentStash
     from lark_parser_formatter.api import format_text as _ft  # noqa: F401
+    from lark_parser_formatter.comments import CommentStash
 
     comments = CommentStash()
     parser = Lark.open(
@@ -145,7 +144,7 @@ rule1: "a"
 %import common.CNAME
 %import units.NUMBER
 """
-        formatted = format_text(grammar, cfg(group_imports=True))
+        formatted = format_text(grammar, cfg(group_imports=True, collapse_imports=False))
         idx_common = formatted.index("%import common.CNAME")
         idx_units_n = formatted.index("%import units.NUMBER")
         idx_units_w = formatted.index("%import units.WS_INLINE")
@@ -162,7 +161,7 @@ rule1: "a"
 %import import_path_a.NUMBER
 %import .relative.WS_INLINE
 """
-        formatted = format_text(grammar, cfg(group_imports=True))
+        formatted = format_text(grammar, cfg(group_imports=True, collapse_imports=False))
         idx_rel = formatted.index("%import .relative.WS_INLINE")
         idx_abs = formatted.index("%import import_path_a.CNAME")
         assert idx_rel < idx_abs
@@ -176,9 +175,7 @@ rule1: "a"
 %import common.CNAME
 """
         formatted = format_text(grammar, cfg(group_imports=False))
-        assert formatted.index("%import units.WS_INLINE") < formatted.index(
-            "%import common.CNAME"
-        )
+        assert formatted.index("%import units.WS_INLINE") < formatted.index("%import common.CNAME")
 
     def test_collapse_imports(self):
         """Same-path non-aliased imports collapse into multi-import form."""
@@ -231,11 +228,7 @@ rule1: "a"
 rule2: "b"
 """
         formatted = format_text(grammar, cfg(group_ignores=True))
-        assert (
-            formatted.index("rule1")
-            < formatted.index("rule2")
-            < formatted.index("%ignore WS")
-        )
+        assert formatted.index("rule1") < formatted.index("rule2") < formatted.index("%ignore WS")
 
     def test_group_ignores_no_blank_between(self):
         """Multiple %ignore lines have no blank lines between them."""
@@ -261,8 +254,8 @@ rule1: "a"
 
     def test_ignore_with_token_child_direct(self):
         """ignore() Token child branch is exercised."""
-        from lark_parser_formatter.visitor import LarkFormatterVisitor
         from lark_parser_formatter.comments import CommentStash
+        from lark_parser_formatter.visitor import LarkFormatterVisitor
 
         v = LarkFormatterVisitor(FormatterConfig(), CommentStash())
         v.write("PREV\n\n")
