@@ -1,6 +1,4 @@
-"""
-Configuration structures for Lark Formatter.
-"""
+"""Configuration structures for Lark Formatter."""
 
 from dataclasses import dataclass
 from typing import Literal

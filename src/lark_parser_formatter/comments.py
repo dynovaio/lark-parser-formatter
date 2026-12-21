@@ -1,9 +1,8 @@
-"""
-Comment handling and attachment logic for Lark grammars.
-"""
+"""Comment handling and attachment logic for Lark grammars."""
 
 from dataclasses import dataclass
-from typing import List, Optional
+from typing import Optional
+
 from lark import Token
 
 
@@ -18,7 +17,7 @@ class Comment:
 
 class CommentStash:
     def __init__(self) -> None:
-        self.comments: List[Comment] = []
+        self.comments: list[Comment] = []
 
     def process_comment(self, token: Token) -> Token:
         """Lexer callback to intercept and store comments."""
@@ -34,7 +33,7 @@ class CommentStash:
         )
         return token
 
-    def get_comments_before_line(self, line: int) -> List[Comment]:
+    def get_comments_before_line(self, line: int) -> list[Comment]:
         """Return and remove comments that appear strictly before the given line."""
         matching = []
         remaining = []
@@ -46,13 +45,13 @@ class CommentStash:
         self.comments = remaining
         return matching
 
-    def get_inline_comment(self, line: int) -> Optional[Comment]:
+    def get_inline_comment(self, line: int) -> Comment | None:
         """Return and remove a comment that appears on the exact same line."""
         for i, c in enumerate(self.comments):
             if c.line == line:
                 return self.comments.pop(i)
         return None
 
-    def get_remaining(self) -> List[Comment]:
+    def get_remaining(self) -> list[Comment]:
         """Return the unconsumed comments."""
         return self.comments

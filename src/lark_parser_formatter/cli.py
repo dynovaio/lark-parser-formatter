@@ -1,18 +1,17 @@
-"""
-Lark formatting CLI powered by Click.
-"""
+"""Lark formatting CLI powered by Click."""
 
-import sys
-import click
 import difflib
+import sys
 from pathlib import Path
+
+import click
 
 if sys.version_info >= (3, 11):
     import tomllib as toml
 else:
     import tomli as toml  # type: ignore
 
-from .api import format_text, FormatterConfig
+from .api import FormatterConfig, format_text
 
 
 @click.command(
@@ -84,9 +83,7 @@ def main(files, inplace, check, diff, config):
         elif pyproject_toml.exists():
             with pyproject_toml.open("rb") as f:
                 pyproject_data = toml.load(f)
-                config_dict = (
-                    pyproject_data.get("tool", {}).get("lark", {}).get("format", {})
-                )
+                config_dict = pyproject_data.get("tool", {}).get("lark", {}).get("format", {})
 
     valid_keys = {
         "align_colons",

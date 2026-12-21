@@ -12,12 +12,11 @@ Covers:
 - name_list Tree children
 """
 
-from lark import Lark, Tree, Token
+from lark import Lark, Token, Tree
 
 from lark_parser_formatter.api import format_text
-from lark_parser_formatter.config import FormatterConfig
 from lark_parser_formatter.comments import CommentStash
-
+from lark_parser_formatter.config import FormatterConfig
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -146,9 +145,7 @@ class TestIndentation:
 rule: "a"
     | "b"
 """
-        config = cfg(
-            use_tab=True, indent_width=4, allow_short_rules_on_a_single_line=False
-        )
+        config = cfg(use_tab=True, indent_width=4, allow_short_rules_on_a_single_line=False)
         lines = format_text(grammar, config).splitlines()
         assert '\t| "b"' in lines
 
@@ -158,9 +155,7 @@ rule: "a"
 rule: "a"
     | "b"
 """
-        config = cfg(
-            use_tab=True, indent_width=4, allow_short_rules_on_a_single_line=False
-        )
+        config = cfg(use_tab=True, indent_width=4, allow_short_rules_on_a_single_line=False)
         lines = format_text(grammar, config).splitlines()
         assert any(ln.startswith("\t") for ln in lines)
 
@@ -170,9 +165,7 @@ rule: "a"
 rule: "a"
     | "b"
 """
-        config = cfg(
-            use_tab=False, indent_width=2, allow_short_rules_on_a_single_line=False
-        )
+        config = cfg(use_tab=False, indent_width=2, allow_short_rules_on_a_single_line=False)
         lines = format_text(grammar, config).splitlines()
         assert any(ln.startswith("  ") for ln in lines)
 

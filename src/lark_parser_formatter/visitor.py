@@ -1,14 +1,11 @@
-"""
-CST Visitor for formatting Lark grammars.
-"""
+"""CST Visitor for formatting Lark grammars."""
 
-from typing import Dict, List
-from lark import Tree, Token
+from lark import Token, Tree
 from lark.visitors import Interpreter
 
 from .alignment import AlignmentManager
-from .config import FormatterConfig
 from .comments import CommentStash
+from .config import FormatterConfig
 from .directives import DirectivePlanner, _SyntheticMultiImport
 
 
@@ -17,7 +14,7 @@ class LarkFormatterVisitor(Interpreter):
         self.config = config
         self.comments = comments
         self.alignment = AlignmentManager(config)
-        self.output: List[str] = []
+        self.output: list[str] = []
         self.current_indent = 0
 
         self.is_dry_run = False
@@ -27,14 +24,14 @@ class LarkFormatterVisitor(Interpreter):
         self.last_node_end_line = 0
 
         # Per-node colon column (populated in format())
-        self.group_colon_col: Dict[int, int] = {}
+        self.group_colon_col: dict[int, int] = {}
         # Global fallback colon column
         self.colon_col = 0
 
         # Alias alignment – set per _format_definition call
         self.current_label_col = 0
 
-        self.rule_names: List[str] = []
+        self.rule_names: list[str] = []
         # skip next _enforce_min_empty_lines call (used by _visit_ordered)
         self._skip_enforce: bool = False
         # track consecutive %ignore nodes to suppress blank lines between them
@@ -122,9 +119,7 @@ class LarkFormatterVisitor(Interpreter):
                     name_token = child.children[0]
                     if isinstance(name_token, Token):
                         self.rule_names.append(name_token.value)
-                    elif (
-                        isinstance(name_node := name_token, Tree) and name_node.children
-                    ):
+                    elif isinstance(name_node := name_token, Tree) and name_node.children:
                         first = name_node.children[0]
                         if isinstance(first, Token):
                             self.rule_names.append(first.value)
@@ -204,10 +199,11 @@ class LarkFormatterVisitor(Interpreter):
                 self.write(f"  {style} {clean}")
 
     def _lift_or_inline_comment(self, line: int) -> bool:
-        """
+        """Promote inline comments to leading block comments if configured.
+
         If lift_inline_comments is True and there is an inline comment on
         *line*, emit it as a leading block comment on the current output
-        position and return True.  Otherwise return False (caller should
+        position and return True. Otherwise return False (caller should
         use handle_inline_comment instead).
         """
         if not line or self.is_dry_run:
@@ -260,9 +256,7 @@ class LarkFormatterVisitor(Interpreter):
     # Single-line / label helpers
     # ------------------------------------------------------------------
 
-    def _check_single_line(
-        self, name: str, expansions_children: list
-    ) -> tuple[bool, str]:
+    def _check_single_line(self, name: str, expansions_children: list) -> tuple[bool, str]:
         temp_visitor = type(self)(self.config, self.comments)
         temp_visitor.is_dry_run = True
         temp_visitor.force_single_line = True
@@ -345,9 +339,7 @@ class LarkFormatterVisitor(Interpreter):
                 )
         else:
             name = ""
-            line = getattr(
-                tree.meta, "line", getattr(getattr(name_node, "meta", None), "line", 0)
-            )
+            line = getattr(tree.meta, "line", getattr(getattr(name_node, "meta", None), "line", 0))
 
         end_line = getattr(tree.meta, "end_line", 0)
 
@@ -373,9 +365,7 @@ class LarkFormatterVisitor(Interpreter):
 
         self.current_label_col = 0
         if expansions_children:
-            self.current_label_col = self._calculate_max_label_column(
-                name, expansions_children
-            )
+            self.current_label_col = self._calculate_max_label_column(name, expansions_children)
 
         is_single_line = False
         single_line_content = ""
@@ -383,15 +373,10 @@ class LarkFormatterVisitor(Interpreter):
         overrules = getattr(self.config, "single_line_overrules_hanging_colon", True)
 
         if allow_short and expansions_children:
-            if (
-                getattr(self.config, "align_colons", "trailing") == "hanging"
-                and not overrules
-            ):
+            if getattr(self.config, "align_colons", "trailing") == "hanging" and not overrules:
                 pass
             else:
-                is_single_line, single_line_content = self._check_single_line(
-                    name, expansions_children
-                )
+                is_single_line, single_line_content = self._check_single_line(name, expansions_children)
 
         # Per-group colon column (falls back to global)
         node_colon_col = self.group_colon_col.get(id(tree), self.colon_col)
@@ -492,11 +477,7 @@ class LarkFormatterVisitor(Interpreter):
                         if isinstance(children[j], Tree):
                             next_exp = children[j]
                             break
-                    alt_line = (
-                        getattr(getattr(next_exp, "meta", None), "end_line", 0)
-                        if next_exp is not None
-                        else 0
-                    )
+                    alt_line = getattr(getattr(next_exp, "meta", None), "end_line", 0) if next_exp is not None else 0
 
                     # In non-lift mode, do NOT emit the inline comment here.
                     # The inline comment for the rule's last alternative is
@@ -544,11 +525,7 @@ class LarkFormatterVisitor(Interpreter):
         for child in tree.children:
             if getattr(child, "value", "") == "->":
                 col = getattr(self, "current_label_col", 0)
-                if (
-                    isinstance(col, int)
-                    and col > 0
-                    and not getattr(self, "is_dry_run", False)
-                ):
+                if isinstance(col, int) and col > 0 and not getattr(self, "is_dry_run", False):
                     pad = max(1, col - self.get_current_column())
                     self.write(" " * pad + "-> ")
                 else:
@@ -587,10 +564,7 @@ class LarkFormatterVisitor(Interpreter):
 
         self._last_was_ignore = False
         path = _get_import_path(tree)
-        same_path = (
-            getattr(self.config, "group_imports", True)
-            and self._last_import_path == path
-        )
+        same_path = getattr(self.config, "group_imports", True) and self._last_import_path == path
         if not same_path:
             self._enforce_min_empty_lines()
         self._last_import_path = path
@@ -642,10 +616,7 @@ class LarkFormatterVisitor(Interpreter):
 
             self._last_was_ignore = False
             path = _get_import_path(tree)
-            same_path = (
-                getattr(self.config, "group_imports", True)
-                and self._last_import_path == path
-            )
+            same_path = getattr(self.config, "group_imports", True) and self._last_import_path == path
             if not same_path:
                 self._enforce_min_empty_lines()
             self._last_import_path = path

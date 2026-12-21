@@ -45,8 +45,9 @@ class TestMainEntrypoint:
 class TestPyTyped:
     def test_py_typed_marker_exists(self):
         """py.typed marker is present in the installed package."""
-        import lark_parser_formatter
         from pathlib import Path
+
+        import lark_parser_formatter
 
         pkg_dir = Path(lark_parser_formatter.__file__).parent
         assert (pkg_dir / "py.typed").exists(), "py.typed marker missing from package"

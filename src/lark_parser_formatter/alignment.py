@@ -1,21 +1,20 @@
-"""
-Alignment manager for Lark rules.
-"""
+"""Alignment manager for Lark rules."""
 
-from typing import Dict, List, Optional
-from lark import Tree, Token
+from typing import Optional
+
+from lark import Token, Tree
+
 from .config import FormatterConfig
 
 
 class AlignmentManager:
-    def __init__(self, config: Optional[FormatterConfig] = None) -> None:
+    def __init__(self, config: FormatterConfig | None = None) -> None:
         self.config = config or FormatterConfig()
 
-    def calculate_colon_column(self, grouped_names: List[str]) -> int:
-        """
-        Calculates the aligned column position for the colon (:) character
-        across a given group of rule names.
+    def calculate_colon_column(self, grouped_names: list[str]) -> int:
+        """Calculate the aligned column position for the colon (:) character.
 
+        Across a given group of rule names:
         Ca = max(len(r.name)) + base_padding
         """
         if not grouped_names or self.config.align_colons == "none":
@@ -27,12 +26,10 @@ class AlignmentManager:
         base_padding = 1
         return max_len + base_padding
 
-    def build_group_colon_cols(self, children: list) -> Dict[int, int]:
-        """
-        Partition consecutive rule/token nodes into alignment groups and
-        compute a per-node colon column.
+    def build_group_colon_cols(self, children: list) -> dict[int, int]:
+        """Partition consecutive rule/token nodes into alignment groups.
 
-        Groups are broken by:
+        Computes a per-node colon column. Groups are broken by:
         - A change in node type (rule vs token)
         - A blank line between nodes in the source (end_line of node N+1
           is more than 1 greater than end_line of node N, i.e. there is a
@@ -40,7 +37,7 @@ class AlignmentManager:
 
         Returns a dict mapping id(node) → colon_col.
         """
-        result: Dict[int, int] = {}
+        result: dict[int, int] = {}
 
         if not self.config.grouped_alignments:
             # Global alignment: single group of all rule+token names
@@ -58,9 +55,9 @@ class AlignmentManager:
             return result
 
         # Grouped alignment: split into consecutive same-type groups
-        groups: List[List[Tree]] = []
-        current_group: List[Tree] = []
-        prev_type: Optional[str] = None
+        groups: list[list[Tree]] = []
+        current_group: list[Tree] = []
+        prev_type: str | None = None
         prev_end_line: int = 0
 
         for child in children:

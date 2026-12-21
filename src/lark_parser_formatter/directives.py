@@ -1,5 +1,4 @@
-"""
-Pre-pass planner for directive ordering and import collapsing.
+"""Pre-pass planner for directive ordering and import collapsing.
 
 The DirectivePlanner reorders the top-level children of the CST so that:
   - %import nodes are sorted alphabetically and grouped by path prefix,
@@ -16,12 +15,11 @@ NOT mutate the original Tree objects.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import List, Optional
+from typing import Optional
 
 from lark import Token, Tree
 
 from .config import FormatterConfig
-
 
 # ---------------------------------------------------------------------------
 # Metadata helpers
@@ -64,9 +62,7 @@ def _get_import_path(node: Tree) -> str:
         # Single-component: module unknown, or single name
         return "." if is_rel else ""
     prefix = "." if is_rel else ""
-    path = prefix + ".".join(
-        "".join(t.value for t in p.children if isinstance(t, Token)) for p in path_parts
-    )
+    path = prefix + ".".join("".join(t.value for t in p.children if isinstance(t, Token)) for p in path_parts)
     return path
 
 
@@ -76,9 +72,7 @@ def _get_import_full_path(node: Tree) -> str:
     if pt is None:
         return ""
     return "".join(
-        c.value
-        if isinstance(c, Token)
-        else "".join(t.value for t in c.children if isinstance(t, Token))
+        c.value if isinstance(c, Token) else "".join(t.value for t in c.children if isinstance(t, Token))
         for c in pt.children
         if c is not None
     )
@@ -141,9 +135,9 @@ class ImportGroup:
     path: str
     is_relative: bool
     # Each item is either a (symbol, alias_or_None) pair
-    items: List[tuple] = field(default_factory=list)
+    items: list[tuple] = field(default_factory=list)
     # Original nodes kept so the visitor can fall back when needed
-    nodes: List[Tree] = field(default_factory=list)
+    nodes: list[Tree] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -161,9 +155,8 @@ class DirectivePlanner:
     # Public
     # ------------------------------------------------------------------
 
-    def plan(self, tree: Tree) -> List:
-        """
-        Return a reordered list of top-level children.
+    def plan(self, tree: Tree) -> list:
+        """Return a reordered list of top-level children.
 
         Each element is either:
         - A ``Tree`` node (rule, token, ignore, import, multi_import, …)
@@ -173,9 +166,9 @@ class DirectivePlanner:
         """
         children = list(tree.children)
 
-        import_nodes: List[Tree] = []
-        ignore_nodes: List[Tree] = []
-        other_nodes: List = []
+        import_nodes: list[Tree] = []
+        ignore_nodes: list[Tree] = []
+        other_nodes: list = []
 
         for child in children:
             if not isinstance(child, Tree):
@@ -187,7 +180,7 @@ class DirectivePlanner:
             else:
                 other_nodes.append(child)
 
-        result: List = list(other_nodes)
+        result: list = list(other_nodes)
 
         # ---- imports -------------------------------------------------
         if import_nodes:
@@ -207,7 +200,7 @@ class DirectivePlanner:
     # Private
     # ------------------------------------------------------------------
 
-    def _order_imports(self, nodes: List[Tree]) -> List:
+    def _order_imports(self, nodes: list[Tree]) -> list:
         """Sort and optionally collapse import nodes."""
         if not self.config.group_imports:
             return nodes
@@ -219,10 +212,10 @@ class DirectivePlanner:
 
         return self._collapse(sorted_nodes)
 
-    def _insert_group_separators(self, sorted_nodes: List[Tree]) -> List:
+    def _insert_group_separators(self, sorted_nodes: list[Tree]) -> list:
         """Insert None sentinels between different path groups."""
-        result: List = []
-        prev_path: Optional[str] = None
+        result: list = []
+        prev_path: str | None = None
         for node in sorted_nodes:
             path = _get_import_path(node)
             if prev_path is not None and path != prev_path:
@@ -231,14 +224,14 @@ class DirectivePlanner:
             prev_path = path
         return result
 
-    def _collapse(self, sorted_nodes: List[Tree]) -> List:
-        """
-        Merge non-aliased imports sharing the same path into a
-        _SyntheticMultiImport sentinel.  Aliased imports stay as-is.
+    def _collapse(self, sorted_nodes: list[Tree]) -> list:
+        """Merge non-aliased imports sharing the same path.
+
+        Creates a _SyntheticMultiImport sentinel. Aliased imports stay as-is.
         """
         # Group by path
-        groups: dict[str, List[Tree]] = {}
-        order: List[str] = []
+        groups: dict[str, list[Tree]] = {}
+        order: list[str] = []
         for node in sorted_nodes:
             path = _get_import_path(node)
             if path not in groups:
@@ -246,8 +239,8 @@ class DirectivePlanner:
                 order.append(path)
             groups[path].append(node)
 
-        result: List = []
-        prev_path: Optional[str] = None
+        result: list = []
+        prev_path: str | None = None
         for path in order:
             nodes_in_group = groups[path]
             if prev_path is not None and path != prev_path:
@@ -278,4 +271,4 @@ class _SyntheticMultiImport:
     """Represents a collapsed %import path(A, B, ...) that has no CST node."""
 
     path: str
-    symbols: List[str]
+    symbols: list[str]

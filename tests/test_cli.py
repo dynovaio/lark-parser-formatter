@@ -15,10 +15,10 @@ Covers:
 """
 
 from pathlib import Path
+
 from click.testing import CliRunner
 
 from lark_parser_formatter.cli import main
-
 
 # ---------------------------------------------------------------------------
 # Helpers

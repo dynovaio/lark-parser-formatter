@@ -15,9 +15,8 @@ Covers:
 from lark import Token
 
 from lark_parser_formatter.api import format_text
+from lark_parser_formatter.comments import Comment, CommentStash
 from lark_parser_formatter.config import FormatterConfig
-from lark_parser_formatter.comments import CommentStash, Comment
-
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -25,15 +24,13 @@ from lark_parser_formatter.comments import CommentStash, Comment
 
 
 def cfg(**kw) -> FormatterConfig:
-    defaults = dict(allow_short_rules_on_a_single_line=False)
+    defaults = {"allow_short_rules_on_a_single_line": False}
     defaults.update(kw)
     return FormatterConfig(**defaults)  # type: ignore[arg-type]
 
 
 def _make_comment(text: str, line: int, col: int = 1) -> Comment:
-    return Comment(
-        text=text, line=line, column=col, end_line=line, end_column=col + len(text)
-    )
+    return Comment(text=text, line=line, column=col, end_line=line, end_column=col + len(text))
 
 
 def _token(text: str, line: int, col: int = 1) -> Token:
@@ -154,9 +151,7 @@ class TestHandleInlineComment:
     def test_dry_run_skips(self):
         from lark_parser_formatter.visitor import LarkFormatterVisitor
 
-        v = LarkFormatterVisitor(
-            FormatterConfig(lift_inline_comments=False), CommentStash()
-        )
+        v = LarkFormatterVisitor(FormatterConfig(lift_inline_comments=False), CommentStash())
         v.is_dry_run = True
         v.handle_inline_comment(1)
         assert v.output == []
@@ -184,9 +179,7 @@ class TestCommentLifting:
         grammar = """
 NOUN: "flies" | "bananas" // end of rule
 """
-        formatted = format_text(
-            grammar, cfg(lift_inline_comments=True, align_colons="hanging")
-        )
+        formatted = format_text(grammar, cfg(lift_inline_comments=True, align_colons="hanging"))
         idx_comment = formatted.index("// end of rule")
         idx_noun = formatted.index("NOUN")
         assert idx_comment < idx_noun
@@ -196,9 +189,7 @@ NOUN: "flies" | "bananas" // end of rule
 VERB: "like"
     | "flies"  // last alternative comment
 """
-        formatted = format_text(
-            grammar, cfg(lift_inline_comments=True, align_colons="hanging")
-        )
+        formatted = format_text(grammar, cfg(lift_inline_comments=True, align_colons="hanging"))
         idx_comment = formatted.index("// last alternative comment")
         idx_pipe = formatted.index('| "flies"')
         # Comment is lifted to appear before the | alternative, not before VERB
@@ -212,9 +203,7 @@ VERB: "like"
         grammar = """
 NOUN: "flies" | "bananas" // end of rule
 """
-        formatted = format_text(
-            grammar, cfg(lift_inline_comments=False, align_colons="hanging")
-        )
+        formatted = format_text(grammar, cfg(lift_inline_comments=False, align_colons="hanging"))
         assert "// end of rule" in formatted
         assert formatted.index("// end of rule") > formatted.index("NOUN")
 
@@ -273,18 +262,14 @@ start: r
 r: "a"
 %import common.NUMBER  # number
 """
-        formatted = format_text(
-            grammar, FormatterConfig(lift_inline_comments=False, comment_style="#")
-        )  # type: ignore[call-arg]
+        formatted = format_text(grammar, FormatterConfig(lift_inline_comments=False, comment_style="#"))  # type: ignore[call-arg]
         assert "number" in formatted
 
     def test_hash_inline_comment_on_rule(self):
         grammar = """
 NOUN: "flies"  # a noun
 """
-        formatted = format_text(
-            grammar, FormatterConfig(lift_inline_comments=False, comment_style="#")
-        )  # type: ignore[call-arg]
+        formatted = format_text(grammar, FormatterConfig(lift_inline_comments=False, comment_style="#"))  # type: ignore[call-arg]
         assert "a noun" in formatted
 
 

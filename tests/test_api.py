@@ -17,7 +17,6 @@ from lark import Lark
 from lark_parser_formatter.api import format_text
 from lark_parser_formatter.config import FormatterConfig
 
-
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -199,9 +198,7 @@ class TestWhitespace:
 rule: "a"
     | "b"
 """
-        config = cfg(
-            use_tab=True, indent_width=4, allow_short_rules_on_a_single_line=False
-        )
+        config = cfg(use_tab=True, indent_width=4, allow_short_rules_on_a_single_line=False)
         lines = format_text(grammar, config).splitlines()
         assert '\t| "b"' in lines
 
@@ -236,9 +233,7 @@ rule1: "a"
 rule2: "b"
 %ignore WS
 """
-        formatted = format_text(
-            grammar, cfg(min_empty_lines=2, max_empty_lines_to_keep=5)
-        )
+        formatted = format_text(grammar, cfg(min_empty_lines=2, max_empty_lines_to_keep=5))
         assert "\n\n\nrule2" in formatted
         assert "\n\n\n%ignore" in formatted
 
@@ -248,8 +243,6 @@ rule1: "a"
 
 rule2: "b"
 """
-        formatted = format_text(
-            grammar, cfg(min_empty_lines=-1, max_empty_lines_to_keep=1)
-        )
+        formatted = format_text(grammar, cfg(min_empty_lines=-1, max_empty_lines_to_keep=1))
         assert "rule1" in formatted
         assert "rule2" in formatted

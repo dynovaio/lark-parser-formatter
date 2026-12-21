@@ -9,12 +9,11 @@ Covers:
 - Grouped vs global alignments
 """
 
-from lark import Tree, Token
+from lark import Token, Tree
 
+from lark_parser_formatter.alignment import AlignmentManager
 from lark_parser_formatter.api import format_text
 from lark_parser_formatter.config import FormatterConfig
-from lark_parser_formatter.alignment import AlignmentManager
-
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -26,7 +25,7 @@ def cfg(**kw) -> FormatterConfig:
 
 
 def _cfg_multi(**kw) -> FormatterConfig:
-    defaults = dict(allow_short_rules_on_a_single_line=False)
+    defaults = {"allow_short_rules_on_a_single_line": False}
     defaults.update(kw)
     return FormatterConfig(**defaults)  # type: ignore[arg-type]
 
@@ -126,9 +125,7 @@ long_rule: "b"
 longname: "aa"
         | "bb"
 """
-        formatted = format_text(
-            grammar, cfg(align_colons="none", allow_short_rules_on_a_single_line=False)
-        )
+        formatted = format_text(grammar, cfg(align_colons="none", allow_short_rules_on_a_single_line=False))
         assert 'longname: "aa"' in formatted
         assert " : " not in formatted
 
@@ -279,13 +276,9 @@ VALUE: /./+
         config = _cfg_multi(grouped_alignments=True)
         formatted = format_text(grammar, config)
 
-        assert self._colon_col(formatted, "section") == self._colon_col(
-            formatted, "item"
-        )
+        assert self._colon_col(formatted, "section") == self._colon_col(formatted, "item")
         assert self._colon_col(formatted, "NAME") == self._colon_col(formatted, "VALUE")
-        assert self._colon_col(formatted, "section") != self._colon_col(
-            formatted, "NAME"
-        )
+        assert self._colon_col(formatted, "section") != self._colon_col(formatted, "NAME")
 
     def test_grouped_colon_alignment_terminals(self):
         grammar = """
@@ -313,10 +306,7 @@ VALUE_LONG: /./+
 """
         config = _cfg_multi(grouped_alignments=False)
         formatted = format_text(grammar, config)
-        cols = {
-            self._colon_col(formatted, n)
-            for n in ("section", "item", "NAME", "VALUE_LONG")
-        }
+        cols = {self._colon_col(formatted, n) for n in ("section", "item", "NAME", "VALUE_LONG")}
         assert len(cols) == 1
 
     def test_build_group_colon_cols_global_alignment(self):
@@ -329,8 +319,5 @@ NAME: /\\w/+
 VALUE_LONG: /./+
 """
         formatted = format_text(grammar, cfg(grouped_alignments=False))
-        cols = {
-            self._colon_col(formatted, n)
-            for n in ("section", "item", "NAME", "VALUE_LONG")
-        }
+        cols = {self._colon_col(formatted, n) for n in ("section", "item", "NAME", "VALUE_LONG")}
         assert len(cols) == 1

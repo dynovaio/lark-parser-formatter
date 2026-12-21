@@ -5,13 +5,13 @@ These tests exercise the full formatting pipeline using real .lark grammar
 files from the tests/grammars/ directory via the CLI and the Python API.
 """
 
-import pytest
 from pathlib import Path
+
+import pytest
 from click.testing import CliRunner
 
 from lark_parser_formatter.api import format_text
 from lark_parser_formatter.cli import main
-
 
 # ---------------------------------------------------------------------------
 # Locate grammar fixtures
@@ -47,9 +47,7 @@ class TestAPIEndToEnd:
         reason="Complex .formatted.lark fixtures expose known idempotency gap - tracked as separate issue",
         strict=False,
     )
-    @pytest.mark.parametrize(
-        "grammar_file", _formatted_lark_files(), ids=lambda p: p.name
-    )
+    @pytest.mark.parametrize("grammar_file", _formatted_lark_files(), ids=lambda p: p.name)
     def test_format_idempotent_for_formatted_grammars(self, grammar_file: Path):
         """Formatting a pre-formatted file and formatting that result again should be stable."""
         source = grammar_file.read_text(encoding="utf-8")
@@ -136,9 +134,7 @@ class TestCLIEndToEnd:
         p.write_text(grammar, encoding="utf-8")
 
         config_path = tmp_path / "fmt.toml"
-        config_path.write_text(
-            '[tool.lark.format]\nalign_colons = "hanging"\n', encoding="utf-8"
-        )
+        config_path.write_text('[tool.lark.format]\nalign_colons = "hanging"\n', encoding="utf-8")
 
         runner = CliRunner()
         result = runner.invoke(main, ["--config", str(config_path), str(p)])
