@@ -17,3 +17,4 @@ _*
 *.formatted.lark
 coverage.*
 node_modules/
+notebooks/

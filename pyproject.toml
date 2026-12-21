@@ -24,7 +24,6 @@ classifiers = [
   "Intended Audience :: Developers",
   "Intended Audience :: Information Technology",
   "Intended Audience :: Science/Research",
-  "License :: OSI Approved :: Apache Software License",
   "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
@@ -52,13 +51,15 @@ lark-format = "lark_parser_formatter.cli:main"
 
 [dependency-groups]
 dev = [
-  "ruff>=0.3.0",
-  "pytest>=8.0.0",
-  "pytest-cov>=5.0.0",
-  "pyright>=1.1.0",
-  "pre-commit>=3.5.0",
-  "ty",
-  "jupyterlab>=4.5.6",
+  "commitizen>=4.8.3",
+  "coverage>=7.13.5",
+  "poethepoet>=0.42.1",
+  "pre-commit>=4.0.1",
+  "pytest>=9.0.3",
+  "pytest-cov>=7.1.0",
+  "ruff>=0.15.6",
+  "tox>=4.23.2",
+  "ty>=0.0.44",
 ]
 
 [project.urls]
@@ -70,7 +71,7 @@ Download = "https://gitlab.com/softbutterfly/open-source/lark-parser-formatter/-
 Changelog = "https://gitlab.com/softbutterfly/open-source/lark-parser-formatter/-/blob/v0.0.0/CHANGELOG.md"
 
 [build-system]
-requires = ["uv_build>=0.9.18,<0.10.0"]
+requires = ["uv_build>=0.9.18,<0.14.0"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
@@ -82,11 +83,126 @@ source-include = [
   "CHANGELOG.md",
 ]
 
+[tool.poe.tasks]
+"lint" = "uv run ruff check --fix"
+"lint:format" = "uv run ruff format"
+"lint:types" = "uv run ty check"
+"lint:docs" = "uv run pre-commit run markdownlint --all-files"
+"test" = "uv run pytest --cov lark_parser_formatter --cov-report term"
+"test:tox" = { shell = "if [ \"$fail_fast\" = \"True\" ]; then FF=\"--fail-fast\"; else FF=\"\"; fi; uv run tox run-parallel --parallel $jobs -e $envlist $FF", args = [
+  { name = "jobs", options = ["-j", "--jobs"], default = "2" },
+  { name = "envlist", options = ["-e", "--envlist"], default = "ALL" },
+  { name = "fail_fast", options = ["-f", "--fail-fast"], type = "boolean" }
+] }
+"freeze" = "uv export --format requirements.txt --no-group dev --no-hashes --no-annotate --no-header --output-file requirements.txt"
+"freeze:dev" = "uv export --format requirements.txt --all-groups --no-hashes --no-annotate --no-header --output-file requirements.dev.txt"
+
+[tool.poe.tasks."release"]
+shell = """
+if [ -n "$version" ]; then
+  uv run cz bump $version --changelog --version-files-only
+else
+  uv run cz bump --changelog --version-files-only
+fi
+uv lock
+git add pyproject.toml CHANGELOG.md uv.lock src/lark_parser_formatter/__init__.py
+git commit -m "bump: version $(uv run cz version --project)"
+"""
+args = [{ name = "version", positional = true, default = "" }]
+
+[tool.poe.tasks."release:changelog"]
+shell = "if [ -n \"$version\" ]; then uv run cz changelog $version; else uv run cz changelog; fi"
+args = [{ name = "version", positional = true, default = "" }]
+
+[tool.commitizen]
+name = "cz_conventional_commits"
+version_provider = "pep621"
+version_scheme = "semver"
+tag_format = "v$version"
+update_changelog_on_bump = true
+major_version_zero = true
+changelog_file = "CHANGELOG.md"
+changelog_incremental = true
+version_files = [
+  "src/lark_parser_formatter/__init__.py:^__version__",
+  "pyproject.toml:^version",
+  "pyproject.toml:^Download",
+  "pyproject.toml:^Changelog",
+]
+
+[tool.commitizen.change_type_map]
+"feat" = "Features"
+"fix" = "Bug Fixes"
+"docs" = "Documentation"
+"style" = "Styles"
+"refactor" = "Code Refactoring"
+"perf" = "Performance Improvements"
+"test" = "Tests"
+"build" = "Build System"
+"ci" = "Continuous Integration"
+"chore" = "Chores"
+
+[tool.ruff]
+target-version = "py310"
+line-length = 120
+extend-exclude = ["notebooks"]
+
+[tool.ruff.lint]
+select = [
+  "E",   # pycodestyle errors
+  "W",   # pycodestyle warnings
+  "F",   # pyflakes
+  "I",   # isort
+  "D",   # pydocstyle
+  "S",   # bandit
+  "UP",  # pyupgrade
+  "B",   # flake8-bugbear
+  "C4",  # flake8-comprehensions
+]
+ignore = [
+  "E501",  # line too long, handled by black (or ruff-format)
+  "E203",  # space before :
+  "E231",  # missing whitespace after ','
+  "E722",  # do not use bare 'except'
+  "F401",  # imported but unused
+  "F811",  # redefinition of unused
+  "D100",  # Missing docstring in public module
+  "D101",  # Missing docstring in public class
+  "D102",  # Missing docstring in public method
+  "D103",  # Missing docstring in public function
+  "D104",  # Missing docstring in public package
+  "D105",  # Missing docstring in magic method
+  "D106",  # Missing docstring in public nested class
+  "D107",  # Missing docstring in __init__
+  "D202",  # No blank lines allowed after function docstring
+  "D203",  # 1 blank line required before class docstring
+  "D213",  # Multi-line docstring summary should start at the second line
+  "D407",  # Missing dashed underline after section
+  "S101",  # Use of assert detected
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S603", "D"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.isort]
+known-first-party = ["lark_parser_formatter"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+skip-magic-trailing-comma = false
+line-ending = "auto"
+
 [tool.lark.format]
 align_colons = "trailing"
 indent_width = 4
 
 [tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
 addopts = "--cov=lark_parser_formatter --cov-report=term-missing"
 
 [tool.ty]
