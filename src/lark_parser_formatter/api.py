@@ -1,19 +1,22 @@
-"""
-Lark formatting API and entry points.
-"""
+"""Lark formatting API and entry points."""
 
+from pathlib import Path
 from typing import Optional
+
 import lark
 from lark import Lark
 
-from .config import FormatterConfig
 from .comments import CommentStash
+from .config import FormatterConfig
 from .visitor import LarkFormatterVisitor
 
+_LARK_GRAMMAR = (Path(lark.__file__).parent / "grammars" / "lark.lark").read_text(
+    encoding="utf-8"
+) + "\n_BACKSLASH: /\\\\[ ]*\\r?\\n/\n%ignore _BACKSLASH\n"
 
-def format_text(source: str, config: Optional[FormatterConfig] = None) -> str:
-    """
-    Format a piece of text that conforms to Lark syntax.
+
+def format_text(source: str, config: FormatterConfig | None = None) -> str:
+    """Format a piece of text that conforms to Lark syntax.
 
     Args:
         source: The string text of the `.lark` grammar definition.
@@ -25,9 +28,8 @@ def format_text(source: str, config: Optional[FormatterConfig] = None) -> str:
     config = config or FormatterConfig()
     comments = CommentStash()
 
-    parser = Lark.open(
-        "grammars/lark.lark",
-        rel_to=lark.__file__,
+    parser = Lark(
+        _LARK_GRAMMAR,
         parser="lalr",
         keep_all_tokens=True,
         propagate_positions=True,
