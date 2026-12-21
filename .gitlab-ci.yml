@@ -1,0 +1,86 @@
+# ---------------------------------------------------------------------------- #
+# Base Setup                                                                   #
+# ---------------------------------------------------------------------------- #
+stages:
+  - test
+  - package
+  - release
+
+before_script:
+  - curl -LsSf https://astral.sh/uv/install.sh | sh
+  - export PATH="$HOME/.local/bin:$PATH"
+
+cache:
+  paths:
+    - .venv
+    - .tox
+
+# ---------------------------------------------------------------------------- #
+# Test                                                                         #
+# ---------------------------------------------------------------------------- #
+test:develop:
+  stage: test
+  image: python:3.14
+  script:
+    - uv sync --all-groups
+    - uv run tox -e coverage
+  only:
+    - develop
+
+test:tag:
+  stage: test
+  image: python:3.14
+  script:
+    - uv sync --all-groups
+    - uv run tox -e coverage
+  only:
+    - /v(\d+)\.(\d+)\.(\d+)/
+
+test:master:
+  stage: test
+  image: python:3.14
+  script:
+    - uv sync --all-groups
+    - uv run tox -e coverage
+    - bash <(curl -Ls https://coverage.codacy.com/get.sh) report -r cobertura.xml
+  only:
+    - master
+
+# ---------------------------------------------------------------------------- #
+# Package                                                                      #
+# ---------------------------------------------------------------------------- #
+package:tag:
+  stage: package
+  image: python:3.14
+  script:
+    - uv build
+    - echo "VERSION=${CI_COMMIT_TAG#v}" > release.env
+    - python scripts/extract_release_notes.py $CI_COMMIT_TAG
+  artifacts:
+    paths:
+      - dist/
+      - release_notes.md
+    reports:
+      dotenv: release.env
+    expire_in: 1 week
+  only:
+    - /v(\d+)\.(\d+)\.(\d+)/
+
+# ---------------------------------------------------------------------------- #
+# Release                                                                      #
+# ---------------------------------------------------------------------------- #
+release:tag:
+  stage: release
+  image: python:3.14
+  environment:
+    name: pypi
+    url: https://pypi.org/project/lark-parser-formatter/
+  id_tokens:
+    PYPI_ID_TOKEN:
+      aud: pypi
+  script:
+    - uv publish --trusted-publishing always
+  dependencies:
+    - package:tag
+  only:
+    - /v(\d+)\.(\d+)\.(\d+)/

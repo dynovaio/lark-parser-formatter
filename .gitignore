@@ -6,6 +6,7 @@ _*
 !.nvmrc
 !.markdownlint.json
 !.pre-commit-config.yaml
+!.gitlab-ci.yml
 *.egg*
 *.env
 *.pid
