@@ -50,6 +50,9 @@ class TestFormatterConfigDefaults:
     def test_default_align_first_tokens(self):
         assert FormatterConfig().align_first_tokens is False
 
+    def test_default_align_pipes_with_colon(self):
+        assert FormatterConfig().align_pipes_with_colon is False
+
     def test_default_grouped_alignments(self):
         assert FormatterConfig().grouped_alignments is False
 
@@ -97,3 +100,40 @@ class TestFormatterConfigOverrides:
         assert c.indent_width == 2
         assert c.group_imports is False
         assert c.collapse_imports is True
+
+
+class TestFormatterConfigDiscoveryAndLsp:
+    def test_valid_keys_matches_fields(self):
+        keys = FormatterConfig.valid_keys()
+        assert "align_colons" in keys
+        assert "group_ignores" in keys
+        assert "align_pipes_with_colon" in keys
+        assert len(keys) == 20
+
+    def test_from_dict_ignores_unknown(self):
+        cfg = FormatterConfig.from_dict({"indent_width": 2, "unknown_key": 999})
+        assert cfg.indent_width == 2
+
+    def test_from_toml_and_discover(self, tmp_path):
+        nested = tmp_path / "a" / "b"
+        nested.mkdir(parents=True)
+        (tmp_path / ".lark-formatter.toml").write_text('indent_width = 2\ncomment_style = "#"\n', encoding="utf-8")
+
+        discovered = FormatterConfig.discover(nested)
+        assert discovered.indent_width == 2
+        assert discovered.comment_style == "#"
+
+    def test_discover_pyproject(self, tmp_path):
+        (tmp_path / "pyproject.toml").write_text('[tool.lark.format]\nalign_colons = "none"\n', encoding="utf-8")
+        discovered = FormatterConfig.discover(tmp_path)
+        assert discovered.align_colons == "none"
+
+    def test_with_lsp_options(self):
+        base = FormatterConfig()
+        updated = base.with_lsp_options(tab_size=2, insert_spaces=False)
+        assert updated.indent_width == 2
+        assert updated.tab_width == 2
+        assert updated.use_tab is True
+        # Original remains unchanged
+        assert base.indent_width == 4
+        assert base.use_tab is False
