@@ -321,3 +321,42 @@ VALUE_LONG: /./+
         formatted = format_text(grammar, cfg(grouped_alignments=False))
         cols = {self._colon_col(formatted, n) for n in ("section", "item", "NAME", "VALUE_LONG")}
         assert len(cols) == 1
+
+    def test_alias_alignment_ignores_arrow_inside_string_literal(self):
+        """Alias alignment must measure real -> alias tokens, not '->' inside literals."""
+        grammar = """
+statement: "%ignore" expansions -> ignore
+    | "%import" import_path ["->" name] -> import
+    | "%override" (rule | token) -> override_rule
+"""
+        config = FormatterConfig(
+            align_labels=True,
+            grouped_alignments=True,
+            allow_short_blocks_on_a_single_line=True,
+            allow_short_rules_on_a_single_line=False,
+        )
+        formatted = format_text(grammar, config)
+        alias_cols = [ln.rindex("->") for ln in formatted.splitlines() if "->" in ln]
+        assert len(alias_cols) == 3
+        assert len(set(alias_cols)) == 1, f"Alias arrows not aligned: {alias_cols}"
+
+    def test_align_pipes_with_colon_trailing_and_labels(self):
+        """align_pipes_with_colon=True aligns | under : and keeps -> labels aligned."""
+        grammar = """
+statement: "%ignore" expansions -> ignore
+    | "%import" import_path ["->" name] -> import
+    | "%override" (rule | token) -> override_rule
+"""
+        config = FormatterConfig(
+            align_colons="trailing",
+            align_pipes_with_colon=True,
+            align_labels=True,
+            allow_short_blocks_on_a_single_line=True,
+            allow_short_rules_on_a_single_line=False,
+        )
+        lines = format_text(grammar, config).splitlines()
+        colon_col = lines[0].index(":")
+        for line in lines[1:]:
+            assert line.index("|") == colon_col
+        alias_cols = [ln.rindex("->") for ln in lines]
+        assert len(set(alias_cols)) == 1

@@ -300,3 +300,53 @@ class TestDryRunMode:
         v.is_dry_run = True
         v._lift_inline_comment_as_leading(42)
         assert v.output == []
+
+
+class TestLarkSyntaxCoverage:
+    def test_rule_params_and_priority(self):
+        src = "expr{x, y}.2: x y\n"
+        formatted = format_text(src, FormatterConfig(align_colons="none"))
+        assert formatted == "expr{x, y}.2: x y\n"
+
+    def test_token_params_and_priority(self):
+        src = 'TOK{A}.5: "a"\n'
+        formatted = format_text(src, FormatterConfig(align_colons="none"))
+        assert formatted == 'TOK{A}.5: "a"\n'
+
+    def test_declare_directive(self):
+        src = "%declare _INDENT _DEDENT\n"
+        formatted = format_text(src)
+        assert formatted == "%declare _INDENT _DEDENT\n"
+
+    def test_override_rule_and_token(self):
+        src = '%override start: expr\n%override TOK.2: "t"\n'
+        formatted = format_text(src)
+        assert "%override start: expr\n" in formatted
+        assert '%override TOK.2: "t"\n' in formatted
+
+    def test_extend_rule_and_token(self):
+        src = '%extend start: "extra"\n%extend TOK: "z"\n'
+        formatted = format_text(src)
+        assert '%extend start: "extra"\n' in formatted
+        assert '%extend TOK: "z"\n' in formatted
+
+    def test_template_usage_spacing(self):
+        src = 'sep{item, s}: item (s item)*\nstart: sep{NUMBER, ","}\n'
+        formatted = format_text(src, FormatterConfig(align_colons="none"))
+        assert 'start: sep{NUMBER, ","}' in formatted
+
+    def test_consecutive_declare_directives_no_blank_between(self):
+        src = 'start: "a"\n%declare _INDENT\n%declare _DEDENT\n'
+        formatted = format_text(src)
+        assert "%declare _INDENT\n%declare _DEDENT\n" in formatted
+
+    def test_multiline_short_block_collapses_when_enabled(self):
+        src = 'statement: "%override" (rule\n    | token) -> override_rule\n'
+        formatted = format_text(
+            src,
+            FormatterConfig(
+                allow_short_blocks_on_a_single_line=True,
+                allow_short_rules_on_a_single_line=False,
+            ),
+        )
+        assert "(rule | token)" in formatted

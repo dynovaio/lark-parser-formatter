@@ -307,3 +307,50 @@ r: "a"
 """
         formatted = format_text(grammar, FormatterConfig(lift_inline_comments=False))  # type: ignore[call-arg]
         assert "number token" in formatted
+
+
+class TestCommentAttacherAndParity:
+    def test_normalized_comment_coordinates_across_blank_lines(self):
+        from lark_parser_formatter.api import _parse_source
+
+        src = 'rule1: "a"\n\n// comment on line 3\nrule2: "b"\n'
+        _, stash = _parse_source(src)
+        assert len(stash.comments) == 1
+        c = stash.comments[0]
+        assert c.line == 3
+        assert c.end_line == 3
+        assert c.is_inline is False
+
+    def test_leading_comment_travels_with_import_and_blocks_collapse(self):
+        src = "start: A B\n// A comment\n%import common.A\n%import common.B\n"
+        formatted = format_text(src, FormatterConfig(group_imports=True, collapse_imports=True))
+        assert "// A comment\n%import common.A" in formatted
+        assert "%import common.B" in formatted
+        # A must not be collapsed into multi-import because it carries a comment
+        assert "%import common (A, B)" not in formatted
+
+    def test_internal_comment_blocks_single_line_collapse(self):
+        src = 'rule: "a"\n    // keep expanded\n    | "b"\n'
+        formatted = format_text(
+            src,
+            FormatterConfig(allow_short_rules_on_a_single_line=True, column_limit=120),
+        )
+        assert "// keep expanded" in formatted
+        assert '| "b"' in formatted
+
+    def test_align_trailing_comments_aligns_to_group_width_not_column_limit(self):
+        src = 'a: "x" // c1\nlonger_rule: "yy" // c2\n'
+        formatted = format_text(
+            src,
+            FormatterConfig(
+                align_trailing_comments=True,
+                lift_inline_comments=False,
+                column_limit=80,
+                align_colons="none",
+            ),
+        )
+        lines = [ln for ln in formatted.splitlines() if "//" in ln]
+        cols = [ln.index("//") for ln in lines]
+        assert len(set(cols)) == 1
+        # Must align near longest code line (~20), NOT pushed to column 80
+        assert cols[0] < 30
