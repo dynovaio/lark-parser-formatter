@@ -17,10 +17,11 @@
 | [max_empty_lines_to_keep](#max_empty_lines_to_keep) | `1` | `int` |
 | [min_empty_lines](#min_empty_lines) | `1` | `int` |
 | [column_limit](#column_limit) | `80` | `int` |
-| [grouped_alignments](#grouped_alignments) | `true` | `bool` |
+| [grouped_alignments](#grouped_alignments) | `false` | `bool` |
 | [comment_style](#comment_style) | `"//"` | `"//" \| "#"` |
 | [align_labels](#align_labels) | `true` | `bool` |
 | [align_first_tokens](#align_first_tokens) | `false` | `bool` |
+| [align_pipes_with_colon](#align_pipes_with_colon) | `false` | `bool` |
 | [allow_short_rules_on_a_single_line](#allow_short_rules_on_a_single_line) | `false` | `bool` |
 | [single_line_overrules_hanging_colon](#single_line_overrules_hanging_colon) | `false` | `bool` |
 | [allow_short_blocks_on_a_single_line](#allow_short_blocks_on_a_single_line) | `false` | `bool` |
@@ -81,7 +82,9 @@ sentence: noun verb noun -> simple
     | noun verb "like" noun -> comparative
 ```
 
-> **Note:** When `allow_short_rules_on_a_single_line=true` and a rule fits on
+> **Note:** Unlike ANTLR4, Lark syntax does not permit placing `:` on a new line without `\` continuation or altering rule semantics, so `"hanging"` keeps `:` on the header line and expands multi-line alternatives.
+>
+> When `allow_short_rules_on_a_single_line=true` and a rule fits on
 > one line, hanging mode still collapses it to a single line (colon right after
 > name) unless `single_line_overrules_hanging_colon=false`.
 
@@ -188,7 +191,7 @@ rule2 : "b"
 Minimum number of blank lines guaranteed between top-level rule definitions.
 Extra lines are inserted if the source has fewer.
 
-**Default:** `0`
+**Default:** `1`
 
 > When `min_empty_lines = 0`, consecutive rules may appear with no blank line
 > between them if the source had them adjacent.
@@ -229,7 +232,7 @@ Rules whose formatted content would exceed `(2/3) × column_limit` characters
 are expanded to multiple lines. Rules that fit are kept on one line when
 `allow_short_rules_on_a_single_line = true`.
 
-**Default:** `100`
+**Default:** `80`
 
 **Examples:**
 
@@ -249,7 +252,7 @@ rule : "aaaaaaaaaa"
 
 Controls the scope of colon alignment grouping.
 
-**Default:** `true`
+**Default:** `false`
 
 | Value | Behaviour |
 |-------|-----------|
@@ -266,14 +269,14 @@ long_rule: "b"
 TERMINAL: /x/
 LONG_TERMINAL: /y/
 
-// grouped_alignments = true (default)
+// grouped_alignments = false (default)
 short     : "a"      // ← aligned to 'long_rule' within group 1
 long_rule : "b"
 
 TERMINAL      : /x/  // ← aligned to 'LONG_TERMINAL' within group 2
 LONG_TERMINAL : /y/
 
-// grouped_alignments = false
+// grouped_alignments = true
 short         : "a"  // ← all aligned to longest name ('LONG_TERMINAL')
 long_rule     : "b"
 TERMINAL      : /x/
@@ -325,7 +328,7 @@ other : "b"   # python-style comment
 When `true`, `-> alias` labels on expansion alternatives are padded so that
 all `->` arrows within a rule start at the same column.
 
-**Default:** `true`
+**Default:** `false`
 
 **Examples:**
 
@@ -364,13 +367,34 @@ rule :   "a"
 
 ---
 
+## align_pipes_with_colon
+
+When `true`, continuation `|` pipes in multi-line rules are aligned vertically
+with the rule's `:` colon instead of using `indent_width`.
+
+**Default:** `false`
+
+**Examples:**
+
+```lark
+// align_pipes_with_colon = false (default)
+statement : "%ignore" expansions
+    | "%import" import_path
+
+// align_pipes_with_colon = true
+statement : "%ignore" expansions
+          | "%import" import_path
+```
+
+---
+
 ## allow_short_rules_on_a_single_line
 
 When `true`, simple rules that fit within `(2/3) × column_limit` characters
 are collapsed to a single line.
 When `false`, each alternative is always on its own line.
 
-**Default:** `true`
+**Default:** `false`
 
 **Examples:**
 
@@ -378,7 +402,7 @@ When `false`, each alternative is always on its own line.
 // Input
 rule: "a" | "b" | "c"
 
-// allow_short_rules_on_a_single_line = true (default)
+// allow_short_rules_on_a_single_line = true
 rule : "a" | "b" | "c"
 
 // allow_short_rules_on_a_single_line = false
@@ -396,7 +420,7 @@ when `align_colons = "hanging"` is set.
 When `false`, `hanging` rules are always expanded to multiple lines regardless
 of length.
 
-**Default:** `true`
+**Default:** `false`
 
 **Examples:**
 
@@ -420,7 +444,7 @@ When `true`, inline grouping blocks `( ... )` that fit within the column limit
 are collapsed to a single line.
 When `false`, grouped alternatives are always expanded.
 
-**Default:** `true`
+**Default:** `false`
 
 **Examples:**
 
@@ -428,7 +452,7 @@ When `false`, grouped alternatives are always expanded.
 // Input
 rule: "x" ("a" | "b") "y"
 
-// allow_short_blocks_on_a_single_line = true (default)
+// allow_short_blocks_on_a_single_line = true
 rule : "x" ("a" | "b") "y"
 
 // allow_short_blocks_on_a_single_line = false
@@ -446,7 +470,7 @@ When `true`, trailing inline comments on consecutive lines are padded so that
 all `//` (or `#`) markers start at the same column (similar to clang-format's
 `AlignTrailingComments`).
 
-**Default:** `false`
+**Default:** `true`
 
 > Requires `lift_inline_comments = false` to have any visible effect.
 
@@ -457,14 +481,14 @@ all `//` (or `#`) markers start at the same column (similar to clang-format's
 rule1: "a"   // first
 rule2: "bbb" // second
 
-// align_trailing_comments = false (default)
-rule1 : "a"   // first
-rule2 : "bbb" // second
+// align_trailing_comments = false
+rule1 : "a"  // first
+rule2 : "bbb"  // second
 
-// align_trailing_comments = true
-rule1 : "a"   // first
-rule2 : "bbb" // second
-         // ↑ same column
+// align_trailing_comments = true (default)
+rule1 : "a"    // first
+rule2 : "bbb"  // second
+               // ↑ same column
 ```
 
 ---
@@ -551,10 +575,9 @@ When `false`, imports are emitted in their original source order.
 When `true`, multiple `%import` directives sharing the same path are merged
 into a single multi-import statement.
 
-Imports that carry a `-> alias` are **never** collapsed because aliases cannot
-be expressed in multi-import form.
+Imports that carry a `-> alias` or attached comments are **never** collapsed so aliases and comment associations are preserved.
 
-**Default:** `false`
+**Default:** `true`
 
 **Examples:**
 
@@ -564,12 +587,12 @@ be expressed in multi-import form.
 %import common.WS
 %import common.NUMBER
 
-// collapse_imports = false (default)
+// collapse_imports = false
 %import common.CNAME
 %import common.NUMBER
 %import common.WS
 
-// collapse_imports = true
+// collapse_imports = true (default)
 %import common (CNAME, NUMBER, WS)
 
 // Aliased import stays separate even with collapse_imports = true

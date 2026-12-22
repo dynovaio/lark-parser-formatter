@@ -11,39 +11,52 @@ a detailed per-option implementation plan.
 
 ```mermaid
 flowchart TD
-    InputText["Source .lark text"] --> Parser["Lark Parser<br/>propagete_positions=True"]
-    Parser -- "CST + CommentStash" --> Planner["DirectivePlanner<br/>directives.py"]
-    Planner -- "Ordered children list<br/>None sentinels for blank lines" --> Visitor
-    Visitor["LarkFormatterVisitor<br/>visitor.py"] -- "per-node colon cols" --> Alignment["AlignmentManager<br/>alignment.py"]
-    Alignment -- "colon_col map" --> Visitor
-    Visitor -- "raw output string" --> PostProcess["api.py post-processing<br/>blank line cap + strip trailing ws"]
+    InputText["Source .lark text"] --> Parser["Cached LALR Parser<br/>grammars/lark.lark + CommentStash"]
+    Parser -- "CST + normalized Comments" --> Attacher["CommentAttacher<br/>comments.py"]
+    Attacher -- "CommentMap + TopItems" --> Planner["DirectivePlanner<br/>directives.py"]
+    Planner -- "Ordered children list" --> Alignment["AlignmentManager<br/>alignment.py"]
+    Alignment -- "colon_col & group_id maps" --> Visitor["LarkFormatterVisitor<br/>visitor.py"]
+    Visitor -- "raw output string" --> PostProcess["api.py post-processing<br/>blank line cap + safe trailing ws"]
     PostProcess --> FormattedText["Formatted .lark text"]
-    Comments["CommentStash<br/>comments.py"] -. "comments by line" .-> Visitor
 ```
 
 ---
 
 ## Component Responsibilities
 
-### `api.py` — `format_text()`
+### `api.py` — `format_text()` & `format_range()`
 
-Entry point. Builds the parser, runs the visitor, then applies post-processing:
+Entry points. Uses a cached LALR parser (`_get_parser()`) backed by the dedicated
+`grammars/lark.lark` grammar and a `ContextVar` `CommentStash`. Wraps Lark parse
+errors in `FormatterSyntaxError` and applies post-processing:
 
 - Caps blank lines at `max_empty_lines_to_keep`
-- Strips trailing whitespace
+- Strips trailing whitespace outside multiline `REGEXP` tokens
 - Ensures file ends with exactly one newline
+
+### `grammars/lark.lark` — Dedicated Formatter Grammar
+
+Replaces Lark's bundled `lark/grammars/lark.lark` (which omits `%extend`, `%override` on terminals,
+and `?!` modifiers) with a self-contained LALR grammar aligned with `lark.load_grammar`.
+
+By design, it is a minimal superset of `lark.load_grammar` in two places so the formatter never
+rejects valid grammars and keeps the CST simple (semantic validation remains the responsibility of
+`Lark` / `lark-language-server`):
+
+- **`token_params` (`TOKEN{...}`):** Accepted alongside `rule_params` for uniform definition formatting, even though `lark.load_grammar` only permits template parameters on rules.
+- **Unified `RULE` modifiers:** Modifiers (`!`, `?`, `!?`, `?!`) are lexed as part of `RULE` rather than a separate `RULE_MODIFIERS` prefix, which also allows them syntactically after `->` aliases.
+- **CRLF line continuations:** `_BACKSLASH` matches `/\\[ ]*\r?\n/` to support both LF and CRLF continuations.
 
 ### `config.py` — `FormatterConfig`
 
-Pure dataclass of all 19 options with Python defaults.
+Dataclass of all 20 options with Python defaults, plus `valid_keys()`,
+`from_dict()`, `from_toml()`, `discover()`, and `with_lsp_options()`.
 
-### `comments.py` — `CommentStash`
+### `comments.py` — `CommentStash` & `CommentAttacher`
 
-Collects all comments from the lexer callback and maps them by source line number.
-
-- `process_comment(token)` — called at parse time for each `COMMENT` token
-- `get(line)` → list of comments on that line
-- `get_remaining()` → comments not yet emitted (appended at end of file)
+Collects comments from the lexer callback with normalized coordinates (`real_line = token.end_line`,
+`is_inline`, `blank_lines_before`) and attaches them directly to CST nodes (`NodeComments` /
+`AltComments`) or top-level `StandaloneCommentBlock`s before directive reordering.
 
 ### `alignment.py` — `AlignmentManager`
 
@@ -120,7 +133,7 @@ discarded:
 - `collapse_imports`
 - `group_ignores`
 
-**Fix:** All 19 keys are now included in `valid_keys`.
+**Fix:** All fields are now derived dynamically via `FormatterConfig.valid_keys()` (using `dataclasses.fields`).
 
 ### Bug 2: `lift_inline_comments=false` Consumed Comment on Wrong Pipe
 

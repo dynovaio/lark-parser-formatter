@@ -93,17 +93,18 @@ All options below can be set in any of the three supported TOML sources.
 | Option | Type | Default | Description |
 |---|---|---|---|
 | `align_colons` | `string` | `"trailing"` | How to position the `:` between a rule name and its body. One of `"none"`, `"trailing"`, or `"hanging"` (see below). |
-| `grouped_alignments` | `bool` | `true` | Calculate colon alignment globally across all rules. When `false`, each rule aligns independently. |
+| `grouped_alignments` | `bool` | `false` | Calculate colon alignment independently per blank-line- and comment-separated group of same-type rules/tokens. When `false`, all rules and tokens share one global column. |
 | `align_labels` | `bool` | `true` | Vertically align `-> alias` labels across the alternatives of a rule. |
 | `align_first_tokens` | `bool` | `false` | Align the first token after each `\|` to the same column as the first token on the opening line, producing a visual grid. |
-| `align_trailing_comments` | `bool` | `false` | Pad trailing inline comments so they start at the same column across consecutive lines. |
-| `single_line_overrules_hanging_colon` | `bool` | `true` | Keep a rule on one line even when `align_colons = "hanging"`, if the rule fits within the column limit. |
+| `align_pipes_with_colon` | `bool` | `false` | Align continuation `\|` pipes vertically with the rule's `:` colon instead of using `indent_width`. |
+| `align_trailing_comments` | `bool` | `true` | Pad trailing inline comments so they start at the same column across consecutive lines. |
+| `single_line_overrules_hanging_colon` | `bool` | `false` | Keep a rule on one line even when `align_colons = "hanging"`, if the rule fits within the column limit. |
 
 **`align_colons` values:**
 
 - `"none"` — colon placed directly after the rule name with no padding (`rule: ...`).
 - `"trailing"` *(default)* — all colons are right-padded to align vertically (`rule   : ...`).
-- `"hanging"` — colon placed immediately after the name; continuation lines are indented.
+- `"hanging"` — colon placed immediately after the name; continuation lines are indented (unlike ANTLR4, Lark syntax does not allow a newline before `:` without `\` or altering rule semantics).
 
 ---
 
@@ -111,17 +112,21 @@ All options below can be set in any of the three supported TOML sources.
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `column_limit` | `int` | `100` | Soft column limit. Rules whose content exceeds roughly two-thirds of this value are expanded to multiple lines. |
-| `allow_short_rules_on_a_single_line` | `bool` | `true` | Collapse simple rules onto one line (e.g. `rule : "A" \| "B"`) when they fit within the column limit. |
-| `allow_short_blocks_on_a_single_line` | `bool` | `true` | Collapse inline grouping blocks `( ... )` to one line when they fit within the column limit. |
+| `column_limit` | `int` | `80` | Soft column limit. Rules whose content exceeds roughly two-thirds of this value are expanded to multiple lines. |
+| `allow_short_rules_on_a_single_line` | `bool` | `false` | Collapse simple rules onto one line (e.g. `rule : "A" \| "B"`) when they fit within the column limit. |
+| `allow_short_blocks_on_a_single_line` | `bool` | `false` | Collapse inline grouping blocks `( ... )` to one line when they fit within the column limit. |
 
 ---
 
-##### Comments
+##### Comments & Directives
 
 | Option | Type | Default | Description |
 |---|---|---|---|
 | `comment_style` | `string` | `"//"` | Output style for formatted comments: `"//"` (C-style) or `"#"` (Python-style). Both styles are always accepted on input. |
+| `lift_inline_comments` | `bool` | `true` | Promote trailing inline comments to a leading comment line above the rule, alternative, or directive. |
+| `group_imports` | `bool` | `true` | Sort `%import` directives alphabetically and group by import path (relative imports first). |
+| `collapse_imports` | `bool` | `true` | Merge comment-free, non-aliased `%import` directives sharing the same path into `%import path (A, B)`. |
+| `group_ignores` | `bool` | `true` | Collect `%ignore` directives at the end of the file with no blank lines between them. |
 
 ---
 
@@ -131,12 +136,13 @@ All options below can be set in any of the three supported TOML sources.
 align_colons      = "trailing"
 indent_width      = 4
 use_tab           = false
-column_limit      = 100
+column_limit      = 80
 comment_style     = "//"
 align_labels      = true
 align_first_tokens = false
-allow_short_rules_on_a_single_line  = true
-allow_short_blocks_on_a_single_line = true
+align_pipes_with_colon = false
+allow_short_rules_on_a_single_line  = false
+allow_short_blocks_on_a_single_line = false
 min_empty_lines          = 1
 max_empty_lines_to_keep  = 1
 ```
@@ -148,19 +154,24 @@ max_empty_lines_to_keep  = 1
 align_colons      = "trailing"
 indent_width      = 4
 use_tab           = false
-column_limit      = 100
+column_limit      = 80
 comment_style     = "//"
 align_labels      = true
-allow_short_rules_on_a_single_line  = true
-allow_short_blocks_on_a_single_line = true
+allow_short_rules_on_a_single_line  = false
+allow_short_blocks_on_a_single_line = false
 ```
 
 ## 🛠️ Programmatic API
 
-You can also use the formatter programmatically within your Python scripts:
+You can also use the formatter programmatically (including range formatting and workspace config discovery for language servers):
 
 ```python
-from lark_parser_formatter import format_text, FormatterConfig
+from lark_parser_formatter import (
+    FormatterConfig,
+    FormatterSyntaxError,
+    format_range,
+    format_text,
+)
 
 grammar = """
 // My Grammar
@@ -170,10 +181,7 @@ TERMINAL: "A".."Z"
 %ignore " "
 """
 
-config = FormatterConfig(
-    align_colons="trailing",
-    indent_width=4
-)
+config = FormatterConfig.discover().with_lsp_options(tab_size=4, insert_spaces=True)
 
 formatted_grammar = format_text(grammar, config=config)
 print(formatted_grammar)
