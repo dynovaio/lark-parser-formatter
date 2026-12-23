@@ -1,18 +1,14 @@
-"""
-Lark formatting CLI powered by Click.
-"""
+"""Lark formatting CLI powered by Click."""
 
-import sys
-import click
 import difflib
+import sys
 from pathlib import Path
 
-if sys.version_info >= (3, 11):
-    import tomllib as toml
-else:
-    import tomli as toml  # type: ignore
+import click
 
-from .api import format_text, FormatterConfig
+from .api import format_text
+from .config import FormatterConfig
+from .exceptions import FormatterError
 
 
 @click.command(
@@ -63,54 +59,15 @@ def main(files, inplace, check, diff, config):
         click.echo("No files provided.")
         sys.exit(0)
 
-    # Load configuration
-    config_dict = {}
-
     if config:
         config_path = Path(config)
         if config_path.exists():
-            with config_path.open("rb") as f:
-                config_dict = toml.load(f)
+            formatter_config = FormatterConfig.from_toml(config_path)
         else:
             click.echo(f"Config file {config} not found.", err=True)
             sys.exit(1)
     else:
-        lark_toml = Path(".lark-formatter.toml")
-        pyproject_toml = Path("pyproject.toml")
-
-        if lark_toml.exists():
-            with lark_toml.open("rb") as f:
-                config_dict = toml.load(f)
-        elif pyproject_toml.exists():
-            with pyproject_toml.open("rb") as f:
-                pyproject_data = toml.load(f)
-                config_dict = (
-                    pyproject_data.get("tool", {}).get("lark", {}).get("format", {})
-                )
-
-    valid_keys = {
-        "align_colons",
-        "indent_width",
-        "use_tab",
-        "tab_width",
-        "max_empty_lines_to_keep",
-        "min_empty_lines",
-        "column_limit",
-        "grouped_alignments",
-        "comment_style",
-        "align_labels",
-        "align_first_tokens",
-        "allow_short_rules_on_a_single_line",
-        "single_line_overrules_hanging_colon",
-        "allow_short_blocks_on_a_single_line",
-        "align_trailing_comments",
-        "lift_inline_comments",
-        "group_imports",
-        "collapse_imports",
-        "group_ignores",
-    }
-    filtered_config = {k: v for k, v in config_dict.items() if k in valid_keys}
-    formatter_config = FormatterConfig(**filtered_config)
+        formatter_config = FormatterConfig.discover(Path.cwd())
 
     has_diffs = False
 
@@ -118,7 +75,7 @@ def main(files, inplace, check, diff, config):
         original = file.read_text(encoding="utf-8")
         try:
             formatted = format_text(original, formatter_config)
-        except Exception as e:
+        except (FormatterError, Exception) as e:
             click.echo(f"Error formatting {file}: {e}", err=True)
             has_diffs = True
             continue

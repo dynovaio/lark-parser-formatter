@@ -1,33 +1,44 @@
+exclude: ^(notebooks|_site|_build)/
+
 repos:
-  - repo: https://github.com/koalaman/shellcheck-precommit
-    rev: v0.10.0
+  - repo: https://github.com/igorshubovych/markdownlint-cli
+    rev: v0.43.0
     hooks:
-      - id: shellcheck
+      - id: markdownlint
+
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v4.6.0
+    rev: v5.0.0
     hooks:
       - id: trailing-whitespace
+        exclude: ^tests/grammars/
       - id: end-of-file-fixer
+        exclude: ^tests/grammars/
+
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.3.5 # Sync with pyproject.toml
+    rev: v0.15.6
     hooks:
       - id: ruff
+        args: [--fix]
       - id: ruff-format
+
+  - repo: https://github.com/commitizen-tools/commitizen
+    rev: v4.8.3
+    hooks:
+      - id: commitizen
+        stages: [commit-msg]
+
   - repo: local
     hooks:
       - id: ty
-        name: ty type checker
+        name: ty
         entry: uv run ty check
         language: system
-        types: [python]
         pass_filenames: false
-      - id: markdownlint
-        name: markdownlint
-        entry: yarn run markdownlint
+        always_run: true
+
+      - id: pytest
+        name: pytest
+        entry: uv run pytest
         language: system
-        types: [markdown]
-      - id: commitlint
-        name: commitlint
-        entry: yarn run commitlint --edit
-        language: system
-        stages: [commit-msg]
+        pass_filenames: false
+        always_run: true

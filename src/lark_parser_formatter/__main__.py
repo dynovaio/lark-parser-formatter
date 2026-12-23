@@ -1,6 +1,4 @@
-"""
-Entry point for `python -m lark_parser_formatter`.
-"""
+"""Entry point for `python -m lark_parser_formatter`."""
 
 from .cli import main
 

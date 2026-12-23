@@ -9,12 +9,11 @@ Covers:
 - Grouped vs global alignments
 """
 
-from lark import Tree, Token
+from lark import Token, Tree
 
+from lark_parser_formatter.alignment import AlignmentManager
 from lark_parser_formatter.api import format_text
 from lark_parser_formatter.config import FormatterConfig
-from lark_parser_formatter.alignment import AlignmentManager
-
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -26,7 +25,7 @@ def cfg(**kw) -> FormatterConfig:
 
 
 def _cfg_multi(**kw) -> FormatterConfig:
-    defaults = dict(allow_short_rules_on_a_single_line=False)
+    defaults = {"allow_short_rules_on_a_single_line": False}
     defaults.update(kw)
     return FormatterConfig(**defaults)  # type: ignore[arg-type]
 
@@ -126,9 +125,7 @@ long_rule: "b"
 longname: "aa"
         | "bb"
 """
-        formatted = format_text(
-            grammar, cfg(align_colons="none", allow_short_rules_on_a_single_line=False)
-        )
+        formatted = format_text(grammar, cfg(align_colons="none", allow_short_rules_on_a_single_line=False))
         assert 'longname: "aa"' in formatted
         assert " : " not in formatted
 
@@ -279,13 +276,9 @@ VALUE: /./+
         config = _cfg_multi(grouped_alignments=True)
         formatted = format_text(grammar, config)
 
-        assert self._colon_col(formatted, "section") == self._colon_col(
-            formatted, "item"
-        )
+        assert self._colon_col(formatted, "section") == self._colon_col(formatted, "item")
         assert self._colon_col(formatted, "NAME") == self._colon_col(formatted, "VALUE")
-        assert self._colon_col(formatted, "section") != self._colon_col(
-            formatted, "NAME"
-        )
+        assert self._colon_col(formatted, "section") != self._colon_col(formatted, "NAME")
 
     def test_grouped_colon_alignment_terminals(self):
         grammar = """
@@ -313,10 +306,7 @@ VALUE_LONG: /./+
 """
         config = _cfg_multi(grouped_alignments=False)
         formatted = format_text(grammar, config)
-        cols = {
-            self._colon_col(formatted, n)
-            for n in ("section", "item", "NAME", "VALUE_LONG")
-        }
+        cols = {self._colon_col(formatted, n) for n in ("section", "item", "NAME", "VALUE_LONG")}
         assert len(cols) == 1
 
     def test_build_group_colon_cols_global_alignment(self):
@@ -329,8 +319,44 @@ NAME: /\\w/+
 VALUE_LONG: /./+
 """
         formatted = format_text(grammar, cfg(grouped_alignments=False))
-        cols = {
-            self._colon_col(formatted, n)
-            for n in ("section", "item", "NAME", "VALUE_LONG")
-        }
+        cols = {self._colon_col(formatted, n) for n in ("section", "item", "NAME", "VALUE_LONG")}
         assert len(cols) == 1
+
+    def test_alias_alignment_ignores_arrow_inside_string_literal(self):
+        """Alias alignment must measure real -> alias tokens, not '->' inside literals."""
+        grammar = """
+statement: "%ignore" expansions -> ignore
+    | "%import" import_path ["->" name] -> import
+    | "%override" (rule | token) -> override_rule
+"""
+        config = FormatterConfig(
+            align_labels=True,
+            grouped_alignments=True,
+            allow_short_blocks_on_a_single_line=True,
+            allow_short_rules_on_a_single_line=False,
+        )
+        formatted = format_text(grammar, config)
+        alias_cols = [ln.rindex("->") for ln in formatted.splitlines() if "->" in ln]
+        assert len(alias_cols) == 3
+        assert len(set(alias_cols)) == 1, f"Alias arrows not aligned: {alias_cols}"
+
+    def test_align_pipes_with_colon_trailing_and_labels(self):
+        """align_pipes_with_colon=True aligns | under : and keeps -> labels aligned."""
+        grammar = """
+statement: "%ignore" expansions -> ignore
+    | "%import" import_path ["->" name] -> import
+    | "%override" (rule | token) -> override_rule
+"""
+        config = FormatterConfig(
+            align_colons="trailing",
+            align_pipes_with_colon=True,
+            align_labels=True,
+            allow_short_blocks_on_a_single_line=True,
+            allow_short_rules_on_a_single_line=False,
+        )
+        lines = format_text(grammar, config).splitlines()
+        colon_col = lines[0].index(":")
+        for line in lines[1:]:
+            assert line.index("|") == colon_col
+        alias_cols = [ln.rindex("->") for ln in lines]
+        assert len(set(alias_cols)) == 1

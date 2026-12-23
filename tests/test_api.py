@@ -17,7 +17,6 @@ from lark import Lark
 from lark_parser_formatter.api import format_text
 from lark_parser_formatter.config import FormatterConfig
 
-
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -199,9 +198,7 @@ class TestWhitespace:
 rule: "a"
     | "b"
 """
-        config = cfg(
-            use_tab=True, indent_width=4, allow_short_rules_on_a_single_line=False
-        )
+        config = cfg(use_tab=True, indent_width=4, allow_short_rules_on_a_single_line=False)
         lines = format_text(grammar, config).splitlines()
         assert '\t| "b"' in lines
 
@@ -236,9 +233,7 @@ rule1: "a"
 rule2: "b"
 %ignore WS
 """
-        formatted = format_text(
-            grammar, cfg(min_empty_lines=2, max_empty_lines_to_keep=5)
-        )
+        formatted = format_text(grammar, cfg(min_empty_lines=2, max_empty_lines_to_keep=5))
         assert "\n\n\nrule2" in formatted
         assert "\n\n\n%ignore" in formatted
 
@@ -248,8 +243,44 @@ rule1: "a"
 
 rule2: "b"
 """
-        formatted = format_text(
-            grammar, cfg(min_empty_lines=-1, max_empty_lines_to_keep=1)
-        )
+        formatted = format_text(grammar, cfg(min_empty_lines=-1, max_empty_lines_to_keep=1))
         assert "rule1" in formatted
         assert "rule2" in formatted
+
+
+class TestLspApiAndRangeFormatting:
+    def test_parser_is_cached(self):
+        from lark_parser_formatter.api import _get_parser
+
+        assert _get_parser() is _get_parser()
+
+    def test_syntax_error_raises_typed_exception(self):
+        import pytest
+
+        from lark_parser_formatter import FormatterSyntaxError
+
+        with pytest.raises(FormatterSyntaxError) as exc_info:
+            format_text("start: (\n")
+        assert exc_info.value.line is not None
+
+    def test_compute_range_edit_and_format_range(self):
+        from lark_parser_formatter import compute_range_edit, format_range
+
+        src = 'rule1:   "a"\nlong_rule:"b"\n%import common.WS\n'
+        # Format only line 2 (long_rule), leaving rule1 and %import untouched
+        edit = compute_range_edit(src, 2, 2, FormatterConfig(align_colons="trailing"))
+        assert edit is not None
+        assert edit.start_line == 2
+        assert edit.end_line == 2
+
+        out = format_range(src, 2, 2, FormatterConfig(align_colons="trailing"))
+        lines = out.splitlines()
+        assert lines[0] == 'rule1:   "a"'
+        assert lines[1] == 'long_rule : "b"'
+        assert lines[2] == "%import common.WS"
+
+    def test_format_range_no_overlap_returns_source(self):
+        from lark_parser_formatter import format_range
+
+        src = 'rule1: "a"\n'
+        assert format_range(src, 50, 60) == src

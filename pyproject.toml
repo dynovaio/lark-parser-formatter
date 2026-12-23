@@ -2,76 +2,237 @@
 name = "lark-parser-formatter"
 version = "0.0.0"
 description = "A code formatter for Lark grammar files."
+readme = { file = "README.md", content-type = "text/markdown" }
+requires-python = ">=3.10.0,<4.0.0"
+license = "Apache-2.0"
+license-files = [
+  "LICENSE.txt",
+]
 authors = [
   { name = "Dynova Development Team", email = "dev@dynova.io" },
-  { name = "zodiacfireworks", email = "martin.vuelta@gmail.com" }
+  { name = "zodiacfireworks", email = "martin.vuelta@gmail.com" },
 ]
 maintainers = [
-  { name = "zodiacfireworks", email = "martin.vuelta@gmail.com" }
+  { name = "zodiacfireworks", email = "martin.vuelta@gmail.com" },
 ]
-readme = { file = "README.md", content-type = "text/markdown" }
-license = "Apache-2.0"
-license-files = ["LICENSE.txt"]
 keywords = [
   "Dynova",
   "Softbutterfly",
+  "formatter",
   "lark",
   "lark parser",
-  "formatter"
 ]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Developers",
   "Intended Audience :: Information Technology",
   "Intended Audience :: Science/Research",
-  "License :: OSI Approved :: Apache Software License",
   "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
   "Topic :: Software Development",
+  "Topic :: Software Development :: Code Generators",
+  "Topic :: Software Development :: Interpreters",
   "Topic :: Software Development :: Libraries",
   "Topic :: Software Development :: Libraries :: Python Modules",
-  "Topic :: Software Development :: Interpreters",
-  "Topic :: Software Development :: Code Generators",
-  "Topic :: Text Editors :: Integrated Development Environments (IDE)",
   "Topic :: System",
+  "Topic :: Text Editors :: Integrated Development Environments (IDE)",
   "Topic :: Utilities",
-  "Typing :: Typed"
+  "Typing :: Typed",
 ]
-requires-python = ">=3.10.0,<4.0.0"
 dependencies = [
-  "lark>=1.1.0",
   "click>=8.0.0",
-  "tomli>=2.0.1; python_version < '3.11'"
+  "lark>=1.1.0",
+  "tomli>=2.0.1; python_version < '3.11'",
 ]
+
+[project.urls]
+Changelog = "https://gitlab.com/softbutterfly/open-source/lark-parser-formatter/-/blob/v0.0.0/CHANGELOG.md"
+Documentation = "https://softbutterfly.gitlab.io/open-source/lark-parser-formatter"
+Download = "https://gitlab.com/softbutterfly/open-source/lark-parser-formatter/-/archive/v0.0.0/lark-parser-formatter-v0.0.0.zip"
+Homepage = "https://softbutterfly.gitlab.io/open-source/lark-parser-formatter"
+Issues = "https://gitlab.com/softbutterfly/open-source/lark-parser-formatter/-/issues"
+Repository = "https://gitlab.com/softbutterfly/open-source/lark-parser-formatter"
 
 [project.scripts]
 lark-format = "lark_parser_formatter.cli:main"
 
 [dependency-groups]
 dev = [
-  "ruff>=0.3.0",
-  "pytest>=8.0.0",
-  "pytest-cov>=5.0.0",
-  "pyright>=1.1.0",
-  "pre-commit>=3.5.0",
-  "ty",
-  "jupyterlab>=4.5.6",
+  "commitizen>=4.8.3",
+  "coverage>=7.13.5",
+  "jupyter-book>=2.0.2",
+  "poethepoet>=0.42.1",
+  "pre-commit>=4.0.1",
+  "pytest>=9.0.3",
+  "pytest-cov>=7.1.0",
+  "ruff>=0.15.6",
+  "tox>=4.23.2",
+  "ty>=0.0.44",
 ]
 
-[project.urls]
-Homepage = "https://softbutterfly.gitlab.io/open-source/lark-parser-formatter"
-Repository = "https://gitlab.com/softbutterfly/open-source/lark-parser-formatter"
-Documentation = "https://softbutterfly.gitlab.io/open-source/lark-parser-formatter"
-Issues = "https://gitlab.com/softbutterfly/open-source/lark-parser-formatter/-/issues"
-Download = "https://gitlab.com/softbutterfly/open-source/lark-parser-formatter/-/archive/v0.0.0/lark-parser-formatter-v0.0.0.zip"
-Changelog = "https://gitlab.com/softbutterfly/open-source/lark-parser-formatter/-/blob/v0.0.0/CHANGELOG.md"
-
 [build-system]
-requires = ["uv_build>=0.9.18,<0.10.0"]
+requires = [
+  "uv_build>=0.9.18,<0.14.0",
+]
 build-backend = "uv_build"
+
+[tool.commitizen]
+name = "cz_conventional_commits"
+version_provider = "pep621"
+version_scheme = "semver"
+tag_format = "v$version"
+update_changelog_on_bump = true
+major_version_zero = true
+changelog_file = "CHANGELOG.md"
+changelog_incremental = true
+version_files = [
+  "src/lark_parser_formatter/__init__.py:^__version__",
+  "pyproject.toml:^version",
+  "pyproject.toml:^Download",
+  "pyproject.toml:^Changelog",
+]
+
+[tool.commitizen.change_type_map]
+"feat" = "Features"
+"fix" = "Bug Fixes"
+"docs" = "Documentation"
+"style" = "Styles"
+"refactor" = "Code Refactoring"
+"perf" = "Performance Improvements"
+"test" = "Tests"
+"build" = "Build System"
+"ci" = "Continuous Integration"
+"chore" = "Chores"
+
+[tool.lark.format]
+align_colons = "trailing"
+indent_width = 4
+
+[tool.poe.tasks]
+"lint" = "uv run ruff check --fix"
+"lint:format" = "uv run ruff format"
+"lint:types" = "uv run ty check"
+"lint:docs" = "uv run pre-commit run markdownlint --all-files"
+"test" = "uv run pytest --cov lark_parser_formatter --cov-report term"
+"test:tox" = { shell = "if [ \"$fail_fast\" = \"True\" ]; then FF=\"--fail-fast\"; else FF=\"\"; fi; uv run tox run-parallel --parallel $jobs -e $envlist $FF", args = [{ name = "jobs", options = ["-j", "--jobs"], default = "2" }, { name = "envlist", options = ["-e", "--envlist"], default = "ALL" }, { name = "fail_fast", options = ["-f", "--fail-fast"], type = "boolean" }] }
+"freeze" = "uv export --format requirements.txt --no-group dev --no-hashes --no-annotate --no-header --output-file requirements.txt"
+"freeze:dev" = "uv export --format requirements.txt --all-groups --no-hashes --no-annotate --no-header --output-file requirements.dev.txt"
+
+[tool.poe.tasks."docs:build"]
+shell = """
+cp README.md README.md.bak
+trap 'if [ -f README.md.bak ]; then mv -f README.md.bak README.md; fi' EXIT
+python scripts/strip_badges.py
+HOST="${HOST:-127.0.0.1}" NODE_OPTIONS="${NODE_OPTIONS:---dns-result-order=ipv4first}" uv run jupyter book build --html
+"""
+
+[tool.poe.tasks."docs:start"]
+shell = "uv run jupyter book start"
+
+[tool.poe.tasks."release"]
+shell = """
+CURRENT_VERSION=$(uv run cz version --project)
+if [ -n "$version" ]; then
+  uv run cz bump $version --yes --changelog --files-only
+elif [ "$CURRENT_VERSION" = "0.0.0" ]; then
+  uv run cz bump 0.1.0 --yes --changelog --files-only
+else
+  uv run cz bump --yes --changelog --files-only
+fi
+uv lock
+uv run poe freeze
+uv run poe freeze:dev
+git add pyproject.toml CHANGELOG.md uv.lock requirements.txt requirements.dev.txt src/lark_parser_formatter/__init__.py
+git commit -m "chore(release): v$(uv run cz version --project)"
+"""
+args = [
+  { name = "version", positional = true, default = "" },
+]
+
+[tool.poe.tasks."release:changelog"]
+shell = "if [ -n \"$version\" ]; then uv run cz changelog $version; else uv run cz changelog; fi"
+args = [
+  { name = "version", positional = true, default = "" },
+]
+
+[tool.pytest.ini_options]
+addopts = "--cov=lark_parser_formatter --cov-report=term-missing"
+python_files = [
+  "test_*.py",
+]
+testpaths = [
+  "tests",
+]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 120
+extend-exclude = [
+  "notebooks",
+]
+
+[tool.ruff.lint]
+select = [
+  "E",  # pycodestyle errors
+  "W",  # pycodestyle warnings
+  "F",  # pyflakes
+  "I",  # isort
+  "D",  # pydocstyle
+  "S",  # bandit
+  "UP",  # pyupgrade
+  "B",  # flake8-bugbear
+  "C4",  # flake8-comprehensions
+]
+ignore = [
+  "E501",  # line too long, handled by black (or ruff-format)
+  "E203",  # space before :
+  "E231",  # missing whitespace after ','
+  "E722",  # do not use bare 'except'
+  "F401",  # imported but unused
+  "F811",  # redefinition of unused
+  "D100",  # Missing docstring in public module
+  "D101",  # Missing docstring in public class
+  "D102",  # Missing docstring in public method
+  "D103",  # Missing docstring in public function
+  "D104",  # Missing docstring in public package
+  "D105",  # Missing docstring in magic method
+  "D106",  # Missing docstring in public nested class
+  "D107",  # Missing docstring in __init__
+  "D202",  # No blank lines allowed after function docstring
+  "D203",  # 1 blank line required before class docstring
+  "D213",  # Multi-line docstring summary should start at the second line
+  "D407",  # Missing dashed underline after section
+  "S101",  # Use of assert detected
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = [
+  "S101",
+  "S603",
+  "D",
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.isort]
+known-first-party = [
+  "lark_parser_formatter",
+]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+skip-magic-trailing-comma = false
+line-ending = "auto"
+
+[tool.ty]
+[tool.ty.rules]
+invalid-argument-type = "ignore"
+unused-type-ignore-comment = "ignore"
 
 [tool.uv.build-backend]
 module-name = "lark_parser_formatter"
@@ -81,15 +242,3 @@ source-include = [
   "README.md",
   "CHANGELOG.md",
 ]
-
-[tool.lark.format]
-align_colons = "trailing"
-indent_width = 4
-
-[tool.pytest.ini_options]
-addopts = "--cov=lark_parser_formatter --cov-report=term-missing"
-
-[tool.ty]
-[tool.ty.rules]
-invalid-argument-type = "ignore"
-unused-type-ignore-comment = "ignore"

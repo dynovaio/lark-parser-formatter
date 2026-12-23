@@ -138,9 +138,7 @@ class TestTabIndentation:
     def test_use_tab_false_uses_spaces(self):
         r = format_text(
             self.MULTIALT,
-            cfg(
-                use_tab=False, indent_width=4, allow_short_rules_on_a_single_line=False
-            ),
+            cfg(use_tab=False, indent_width=4, allow_short_rules_on_a_single_line=False),
         )
         assert "\t" not in r
         assert '    | "b"' in r
@@ -181,9 +179,7 @@ class TestMinEmptyLines:
     GRAMMAR_ADJACENT = 'rule1: "a"\nrule2: "b"\nrule3: "c"\n'
 
     def test_min_0_no_mandatory_blank(self):
-        r = format_text(
-            self.GRAMMAR_ADJACENT, cfg(min_empty_lines=0, max_empty_lines_to_keep=0)
-        )
+        r = format_text(self.GRAMMAR_ADJACENT, cfg(min_empty_lines=0, max_empty_lines_to_keep=0))
         assert "\n\n" not in r
 
     def test_min_1_inserts_one_blank(self):
@@ -209,7 +205,7 @@ class TestColumnLimit:
     LONG = 'rule: "aaaaaaaaaa" | "bbbbbbbbbb" | "cccccccccc"\n'
 
     def test_high_limit_collapses(self):
-        r = format_text(self.LONG, cfg(column_limit=200))
+        r = format_text(self.LONG, cfg(column_limit=200, allow_short_rules_on_a_single_line=True))
         assert '"aaaaaaaaaa" | "bbbbbbbbbb" | "cccccccccc"' in r
 
     def test_low_limit_expands(self):
@@ -227,20 +223,14 @@ class TestGroupedAlignments:
 
     def test_global_false_all_rules_aligned_together(self):
         """grouped_alignments=False: single global colon column for all rules."""
-        r = format_text(
-            self.GRAMMAR, cfg(grouped_alignments=False, align_colons="trailing")
-        )
-        lines = [
-            line for line in r.splitlines() if ":" in line and not line.startswith("%")
-        ]
+        r = format_text(self.GRAMMAR, cfg(grouped_alignments=False, align_colons="trailing"))
+        lines = [line for line in r.splitlines() if ":" in line and not line.startswith("%")]
         colon_cols = [line.index(":") for line in lines]
         assert len(set(colon_cols)) == 1, f"Not globally aligned: {colon_cols}"
 
     def test_global_true_groups_aligned_separately(self):
         """grouped_alignments=True: blank-line groups have independent alignment."""
-        r = format_text(
-            self.GRAMMAR, cfg(grouped_alignments=True, align_colons="trailing")
-        )
+        r = format_text(self.GRAMMAR, cfg(grouped_alignments=True, align_colons="trailing"))
         # With 2 groups, the second group should align to 'token_longer', not to 'long_name'
         lines = [line for line in r.splitlines() if ":" in line]
         colon_cols = [line.index(":") for line in lines]
@@ -258,30 +248,22 @@ class TestCommentStyle:
     GRAMMAR_HASH = 'rule: "a" # hash-style comment\n'
 
     def test_output_slash_style(self):
-        r = format_text(
-            self.GRAMMAR, cfg(comment_style="//", lift_inline_comments=False)
-        )
+        r = format_text(self.GRAMMAR, cfg(comment_style="//", lift_inline_comments=False))
         assert "// c-style comment" in r
 
     def test_output_hash_style(self):
-        r = format_text(
-            self.GRAMMAR, cfg(comment_style="#", lift_inline_comments=False)
-        )
+        r = format_text(self.GRAMMAR, cfg(comment_style="#", lift_inline_comments=False))
         assert "# c-style comment" in r
 
     def test_input_hash_converted_to_slash(self):
         """Input # comments are converted to // when comment_style='//'."""
-        r = format_text(
-            self.GRAMMAR_HASH, cfg(comment_style="//", lift_inline_comments=False)
-        )
+        r = format_text(self.GRAMMAR_HASH, cfg(comment_style="//", lift_inline_comments=False))
         assert "// hash-style comment" in r
         assert "#" not in r
 
     def test_input_slash_converted_to_hash(self):
         """Input // comments are converted to # when comment_style='#'."""
-        r = format_text(
-            self.GRAMMAR, cfg(comment_style="#", lift_inline_comments=False)
-        )
+        r = format_text(self.GRAMMAR, cfg(comment_style="#", lift_inline_comments=False))
         assert "# c-style comment" in r
         assert "//" not in r
 
@@ -357,9 +339,7 @@ class TestAlignFirstTokens:
 
 class TestAllowShortRules:
     SHORT = 'rule: "a" | "b" | "c"\n'
-    LONG = (
-        'rule: "aaaaaaaaaaaaaaaaaaa" | "bbbbbbbbbbbbbbbbbbb" | "ccccccccccccccccccc"\n'
-    )
+    LONG = 'rule: "aaaaaaaaaaaaaaaaaaa" | "bbbbbbbbbbbbbbbbbbb" | "ccccccccccccccccccc"\n'
 
     def test_true_collapses_short(self):
         r = format_text(self.SHORT, cfg(allow_short_rules_on_a_single_line=True))
@@ -372,9 +352,7 @@ class TestAllowShortRules:
 
     def test_long_rule_always_expands(self):
         """Even with allow_short=True, long rules expand to multi-line."""
-        r = format_text(
-            self.LONG, cfg(allow_short_rules_on_a_single_line=True, column_limit=40)
-        )
+        r = format_text(self.LONG, cfg(allow_short_rules_on_a_single_line=True, column_limit=40))
         assert '| "bbbbbbbbbbbbbbbbbbb"' in r
 
 
@@ -389,7 +367,11 @@ class TestSingleLineOverrulesHanging:
     def test_overrule_true_collapses_even_in_hanging(self):
         r = format_text(
             self.GRAMMAR,
-            cfg(align_colons="hanging", single_line_overrules_hanging_colon=True),
+            cfg(
+                align_colons="hanging",
+                single_line_overrules_hanging_colon=True,
+                allow_short_rules_on_a_single_line=True,
+            ),
         )
         assert '"a" | "b"' in r
 
@@ -427,20 +409,14 @@ class TestAlignTrailingComments:
     GRAMMAR = 'rule1: "a"   // first\nrule2: "bbb" // second\n'
 
     def test_true_comments_at_same_column(self):
-        r = format_text(
-            self.GRAMMAR, cfg(align_trailing_comments=True, lift_inline_comments=False)
-        )
+        r = format_text(self.GRAMMAR, cfg(align_trailing_comments=True, lift_inline_comments=False))
         lines = [line for line in r.splitlines() if "//" in line]
         comment_cols = [line.index("//") for line in lines]
         assert len(comment_cols) == 2
-        assert (
-            comment_cols[0] == comment_cols[1]
-        ), f"Comments not aligned: {comment_cols}"
+        assert comment_cols[0] == comment_cols[1], f"Comments not aligned: {comment_cols}"
 
     def test_false_comments_not_forced_to_same_column(self):
-        r = format_text(
-            self.GRAMMAR, cfg(align_trailing_comments=False, lift_inline_comments=False)
-        )
+        r = format_text(self.GRAMMAR, cfg(align_trailing_comments=False, lift_inline_comments=False))
         lines = [line for line in r.splitlines() if "//" in line]
         # With short rule names the padded columns may still differ
         assert len(lines) == 2
@@ -469,7 +445,7 @@ class TestLiftInlineComments:
     def test_lift_false_comment_stays_inline(self):
         r = format_text(
             self.MULTIALT,
-            cfg(lift_inline_comments=False, allow_short_rules_on_a_single_line=False),
+            cfg(lift_inline_comments=False, allow_short_rules_on_a_single_line=False, align_trailing_comments=False),
         )
         assert '"flies"  // last alternative comment' in r
 
@@ -488,7 +464,7 @@ class TestLiftInlineComments:
         assert "// ignore comment\n%ignore WS" in r
 
     def test_lift_false_ignore_comment_inline(self):
-        r = format_text(self.IGNORE, cfg(lift_inline_comments=False))
+        r = format_text(self.IGNORE, cfg(lift_inline_comments=False, align_trailing_comments=False))
         # Formatter appends inline comment after 2 spaces
         assert "WS  // ignore comment" in r
 
@@ -499,14 +475,10 @@ class TestLiftInlineComments:
 
 
 class TestGroupImports:
-    GRAMMAR = (
-        "%import units.WS_INLINE\n"
-        "%import common.CNAME -> NAME\n"
-        "%import units.NUMBER\n"
-    )
+    GRAMMAR = "%import units.WS_INLINE\n%import common.CNAME -> NAME\n%import units.NUMBER\n"
 
     def test_group_true_sorted_by_path(self):
-        r = format_text(self.GRAMMAR, cfg(group_imports=True))
+        r = format_text(self.GRAMMAR, cfg(group_imports=True, collapse_imports=False))
         # common must come before units (alphabetical)
         assert r.index("common") < r.index("units")
         # Same path group: units.NUMBER and units.WS_INLINE together (no blank between)
@@ -514,9 +486,7 @@ class TestGroupImports:
         idx_ws = r.index("units.WS_INLINE")
         # They should be adjacent (no blank line between them)
         between = r[min(idx_number, idx_ws) : max(idx_number, idx_ws)]
-        assert (
-            "\n\n" not in between
-        ), "Imports from same path should not have blank line"
+        assert "\n\n" not in between, "Imports from same path should not have blank line"
 
     def test_group_false_preserves_source_order(self):
         r = format_text(self.GRAMMAR, cfg(group_imports=False))

@@ -1,10 +1,22 @@
-"""
-Lark Parser Formatter.
+"""Lark Parser Formatter.
 
 A code formatter for Lark grammar files, providing syntactical parity
 with tools like Antlr4Formatter.
 """
 
-from .api import format_text, FormatterConfig
+__version__ = "0.0.0"
 
-__all__ = ["format_text", "FormatterConfig"]
+from .api import RangeEdit, compute_range_edit, format_range, format_text
+from .config import FormatterConfig
+from .exceptions import FormatterError, FormatterSyntaxError
+
+__all__ = [
+    "__version__",
+    "FormatterConfig",
+    "FormatterError",
+    "FormatterSyntaxError",
+    "RangeEdit",
+    "compute_range_edit",
+    "format_range",
+    "format_text",
+]

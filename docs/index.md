@@ -7,11 +7,11 @@ consistent, configurable style.
 ## Quick Start
 
 ```bash
-# Format a file in-place
+# Preview formatted output (stdout)
 uv run lark-format grammar.lark
 
-# Preview (stdout)
-uv run lark-format grammar.lark --stdout
+# Format a file in-place
+uv run lark-format -i grammar.lark
 
 # Use a custom config file
 uv run lark-format grammar.lark --config .config.toml
@@ -43,7 +43,8 @@ lift_inline_comments            = false
 | Keep/collapse inline groups to one line | `allow_short_blocks_on_a_single_line` |
 | Align `->` labels | `align_labels` |
 | Align first tokens after pipes | `align_first_tokens` |
-| Align colons independently per blank-line group | `grouped_alignments` |
+| Align continuation pipes with colon | `align_pipes_with_colon` |
+| Align colons independently per group | `grouped_alignments` |
 | Control comment prefix (`//` vs `#`) | `comment_style` |
 | Align trailing comments vertically | `align_trailing_comments` |
 | Move inline comments to leading block comments | `lift_inline_comments` |
