@@ -1,58 +1,212 @@
 """Lark formatting API and entry points."""
 
+from __future__ import annotations
+
+import re
+from contextvars import ContextVar
+from dataclasses import dataclass, replace
+from functools import lru_cache
 from pathlib import Path
-from typing import Optional
 
-import lark
-from lark import Lark
+from lark import Lark, Token, Tree
+from lark.exceptions import UnexpectedInput
 
-from .comments import CommentStash
+from .alignment import AlignmentManager
+from .comments import CommentAttacher, CommentStash, NodeComments, StandaloneCommentBlock
 from .config import FormatterConfig
+from .directives import DirectivePlanner
+from .exceptions import FormatterSyntaxError
 from .visitor import LarkFormatterVisitor
 
-_LARK_GRAMMAR = (Path(lark.__file__).parent / "grammars" / "lark.lark").read_text(
-    encoding="utf-8"
-) + "\n_BACKSLASH: /\\\\[ ]*\\r?\\n/\n%ignore _BACKSLASH\n"
+_ACTIVE_STASH: ContextVar[CommentStash | None] = ContextVar("_ACTIVE_STASH", default=None)
 
 
-def format_text(source: str, config: FormatterConfig | None = None) -> str:
-    """Format a piece of text that conforms to Lark syntax.
+def _dispatch_comment(token: Token) -> Token:
+    stash = _ACTIVE_STASH.get()
+    if stash is not None:
+        stash.process_comment(token)
+    return token
 
-    Args:
-        source: The string text of the `.lark` grammar definition.
-        config: Optional formatting configuration.
 
-    Returns:
-        The formatted `.lark` text.
-    """
-    config = config or FormatterConfig()
-    comments = CommentStash()
-
-    parser = Lark(
-        _LARK_GRAMMAR,
+@lru_cache(maxsize=1)
+def _get_parser() -> Lark:
+    """Build and cache the dedicated LALR parser for ``.lark`` grammars."""
+    grammar_path = Path(__file__).parent / "grammars" / "lark.lark"
+    grammar_text = grammar_path.read_text(encoding="utf-8")
+    return Lark(
+        grammar_text,
         parser="lalr",
         keep_all_tokens=True,
         propagate_positions=True,
-        lexer_callbacks={"COMMENT": comments.process_comment},
+        lexer_callbacks={"COMMENT": _dispatch_comment},
     )
 
-    tree = parser.parse(source)
 
-    visitor = LarkFormatterVisitor(config, comments)
-    formatted = visitor.format(tree)
+def _parse_source(source: str) -> tuple[Tree, CommentStash]:
+    """Parse ``source`` using the cached LALR parser and return ``(tree, stash)``."""
+    stash = CommentStash()
+    token = _ACTIVE_STASH.set(stash)
+    try:
+        tree = _get_parser().parse(source)
+    except UnexpectedInput as exc:
+        raise FormatterSyntaxError(
+            str(exc),
+            line=getattr(exc, "line", None),
+            column=getattr(exc, "column", None),
+        ) from exc
+    finally:
+        _ACTIVE_STASH.reset(token)
+    return tree, stash
 
-    import re
 
-    # Squash blank lines exceeding max_empty_lines_to_keep while never producing
-    # more than max(max_empty_lines_to_keep, min_empty_lines) blank lines.
-    # This ensures min_empty_lines can work up to max_empty_lines_to_keep.
+def _multiline_regexp_line_ranges(text: str) -> set[int]:
+    """Return 1-based line numbers whose line endings lie inside a multiline REGEXP token."""
+    protected: set[int] = set()
+    try:
+        tokens = _get_parser().lex(text, dont_ignore=True)
+    except Exception:
+        return protected
+    for tok in tokens:
+        if tok.type == "REGEXP" and tok.line and tok.end_line and tok.end_line > tok.line:
+            protected.update(range(tok.line, tok.end_line))
+    return protected
+
+
+def _postprocess_output(formatted: str, config: FormatterConfig) -> str:
+    """Apply blank-line capping and trailing-whitespace cleanup outside multiline regexps."""
     max_empty = getattr(config, "max_empty_lines_to_keep", 1)
     if max_empty >= 0:
         newlines_to_match = max_empty + 2
         replace_with = "\n" * (max_empty + 1)
         formatted = re.sub(rf"\n{{{newlines_to_match},}}", replace_with, formatted)
 
-    # Strip trailing whitespaces universally across generated format lines
-    formatted = "\n".join(line.rstrip() for line in formatted.splitlines())
+    protected_lines = _multiline_regexp_line_ranges(formatted)
+    lines = formatted.splitlines()
+    cleaned = [line if idx in protected_lines else line.rstrip() for idx, line in enumerate(lines, start=1)]
+    return "\n".join(cleaned).strip() + "\n"
 
-    return formatted.strip() + "\n"
+
+@dataclass(frozen=True)
+class RangeEdit:
+    """Represents a line-based replacement produced by ``compute_range_edit``."""
+
+    start_line: int
+    end_line: int
+    new_text: str
+
+
+def format_text(source: str, config: FormatterConfig | None = None) -> str:
+    """Format a piece of text that conforms to Lark syntax.
+
+    Args:
+        source: The string text of the ``.lark`` grammar definition.
+        config: Optional formatting configuration.
+
+    Returns:
+        The formatted ``.lark`` text.
+
+    Raises:
+        FormatterSyntaxError: If ``source`` cannot be parsed as a valid Lark grammar.
+    """
+    config = config or FormatterConfig()
+    tree, comments = _parse_source(source)
+
+    attacher = CommentAttacher()
+    comment_map, top_items = attacher.attach(tree, comments.comments)
+
+    visitor = LarkFormatterVisitor(config, comments)
+    formatted = visitor.format(tree, comment_map=comment_map, top_items=top_items)
+    return _postprocess_output(formatted, config)
+
+
+def _item_full_span(
+    item: Tree | StandaloneCommentBlock,
+    comment_map: dict[int, NodeComments],
+) -> tuple[int, int]:
+    """Return ``(first_line, last_line)`` including leading comments attached to ``item``."""
+    if isinstance(item, StandaloneCommentBlock):
+        return item.line, item.end_line
+    start = getattr(item.meta, "line", 0) or 0
+    end = getattr(item.meta, "end_line", start) or start
+    nc = comment_map.get(id(item))
+    if nc and nc.leading:
+        start = min(start, nc.leading[0].line)
+    return start, end
+
+
+def compute_range_edit(
+    source: str,
+    start_line: int,
+    end_line: int,
+    config: FormatterConfig | None = None,
+) -> RangeEdit | None:
+    """Compute a minimal line-range edit for ``[start_line, end_line]`` (1-based inclusive).
+
+    Returns ``None`` if no top-level grammar items overlap the requested range.
+    Directives inside the range are formatted in-place without global reordering.
+    """
+    if start_line > end_line:
+        start_line, end_line = end_line, start_line
+
+    config = config or FormatterConfig()
+    tree, comments = _parse_source(source)
+    attacher = CommentAttacher()
+    comment_map, top_items = attacher.attach(tree, comments.comments)
+
+    spans = [_item_full_span(item, comment_map) for item in top_items]
+    overlapping = [idx for idx, (s, e) in enumerate(spans) if s > 0 and e >= start_line and s <= end_line]
+    if not overlapping:
+        return None
+
+    first_idx, last_idx = overlapping[0], overlapping[-1]
+    edit_start = spans[first_idx][0]
+    edit_end = spans[last_idx][1]
+    selected_items = top_items[first_idx : last_idx + 1]
+
+    # Compute alignment over the full document so colons align with surrounding rules,
+    # but disable global directive reordering so items outside the range are untouched.
+    range_config = replace(config, group_imports=False, group_ignores=False)
+    visitor = LarkFormatterVisitor(range_config, comments)
+    visitor.comment_map = comment_map
+    visitor.group_colon_col, visitor.group_ids = AlignmentManager(range_config).build_group_colon_cols_and_groups(
+        top_items, comment_map
+    )
+    visitor._collect_rule_names(tree)
+    visitor.colon_col = visitor.alignment.calculate_colon_column(visitor.rule_names)
+
+    ordered = DirectivePlanner(range_config).plan(selected_items, comment_map)
+    visitor._use_comment_markers = True
+    try:
+        visitor._visit_ordered(ordered)
+    finally:
+        visitor._use_comment_markers = False
+
+    raw_text = visitor._resolve_trailing_comment_markers("".join(visitor.output))
+    new_text = _postprocess_output(raw_text, range_config)
+    return RangeEdit(start_line=edit_start, end_line=edit_end, new_text=new_text)
+
+
+def format_range(
+    source: str,
+    start_line: int,
+    end_line: int,
+    config: FormatterConfig | None = None,
+) -> str:
+    """Format only the top-level items overlapping ``[start_line, end_line]`` (1-based).
+
+    Preserves all lines outside the affected items untouched.
+    """
+    edit = compute_range_edit(source, start_line, end_line, config)
+    if edit is None:
+        return source
+
+    lines = source.splitlines(keepends=True)
+    new_lines = edit.new_text.splitlines(keepends=True)
+
+    # If the original range ended at EOF without a trailing newline and had none, keep newline semantics clean
+    prefix = lines[: edit.start_line - 1]
+    suffix = lines[edit.end_line :]
+    if not suffix and source and not source.endswith("\n") and new_lines:
+        new_lines[-1] = new_lines[-1].rstrip("\n")
+
+    return "".join(prefix + new_lines + suffix)

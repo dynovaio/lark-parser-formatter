@@ -265,3 +265,15 @@ rule1: "a"
         ignore_tree.meta.end_line = 0
         v.ignore(ignore_tree)
         assert "%ignore WS" in "".join(v.output)
+
+    def test_collapse_and_aliased_same_path_stay_grouped_without_blank(self):
+        """Collapsed multi-import and aliased import from the same path have no blank line between them."""
+        grammar = """
+start: CNAME INT WS_INLINE
+%import common.INT
+%import common.WS_INLINE
+%import common.CNAME -> NAME
+"""
+        formatted = format_text(grammar, cfg(group_imports=True, collapse_imports=True))
+        expected = "%import common (INT, WS_INLINE)\n%import common.CNAME -> NAME"
+        assert expected in formatted

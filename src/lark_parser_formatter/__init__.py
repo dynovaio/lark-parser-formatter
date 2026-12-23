@@ -6,6 +6,17 @@ with tools like Antlr4Formatter.
 
 __version__ = "0.0.0"
 
-from .api import FormatterConfig, format_text
+from .api import RangeEdit, compute_range_edit, format_range, format_text
+from .config import FormatterConfig
+from .exceptions import FormatterError, FormatterSyntaxError
 
-__all__ = ["__version__", "format_text", "FormatterConfig"]
+__all__ = [
+    "__version__",
+    "FormatterConfig",
+    "FormatterError",
+    "FormatterSyntaxError",
+    "RangeEdit",
+    "compute_range_edit",
+    "format_range",
+    "format_text",
+]
