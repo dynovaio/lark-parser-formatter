@@ -4,7 +4,7 @@ A code formatter for Lark grammar files, providing syntactical parity
 with tools like Antlr4Formatter.
 """
 
-__version__ = "0.0.0"
+__version__ = "0.1.0"
 
 from .api import RangeEdit, compute_range_edit, format_range, format_text
 from .config import FormatterConfig
