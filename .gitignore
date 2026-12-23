@@ -7,6 +7,10 @@ _*
 !.markdownlint.json
 !.pre-commit-config.yaml
 !.gitlab-ci.yml
+!_site/
+!_site/**
+!_static/
+!_static/**
 *.egg*
 *.env
 *.pid
