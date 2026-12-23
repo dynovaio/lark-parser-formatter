@@ -1,4 +1,4 @@
-exclude: ^notebooks/
+exclude: ^(notebooks|_site|_build)/
 
 repos:
   - repo: https://github.com/igorshubovych/markdownlint-cli

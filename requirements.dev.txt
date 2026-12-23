@@ -1,45 +1,127 @@
 -e .
+anyio==4.14.2 ; python_full_version < '3.11'
+anyio==4.16.0 ; python_full_version >= '3.11'
+appnope==1.0.0 ; sys_platform == 'darwin'
 argcomplete==3.6.3
+argon2-cffi==25.1.0
+argon2-cffi-bindings==26.2.0
+arrow==1.4.0
+asttokens==3.0.2
+attrs==26.1.0
+beautifulsoup4==4.15.0
+bleach==6.4.0 ; python_full_version < '3.11'
 cachetools==7.1.4
+cffi==2.1.1
 cfgv==3.5.0
 charset-normalizer==3.4.6
 click==8.3.1
 colorama==0.4.6
+comm==0.2.3
 commitizen==4.16.3
 coverage==7.13.5
+debugpy==1.8.23
 decli==0.6.3
+decorator==5.3.2 ; python_full_version < '3.11'
+defusedxml==0.7.1
 deprecated==1.3.1
 distlib==0.4.0
 exceptiongroup==1.3.1 ; python_full_version < '3.11'
+executing==2.3.0
+fastjsonschema==2.22.3
 filelock==3.25.2
+fqdn==1.6.0
 identify==2.6.18
+idna==3.22
 iniconfig==2.3.0
+ipykernel==7.3.0 ; python_full_version < '3.11'
+ipykernel==7.4.0 ; python_full_version >= '3.11'
+ipython==8.39.0 ; python_full_version < '3.11'
+ipython==9.19.1 ; python_full_version >= '3.11'
+ipython-pygments-lexers==1.2.0 ; python_full_version >= '3.11'
+isoduration==20.11.0
+jedi==0.20.2
 jinja2==3.1.6
+jsonpointer==3.13
+jsonschema==4.26.0
+jsonschema-specifications==2025.9.1
+jupyter-book==2.2.0
+jupyter-client==8.10.0
+jupyter-core==5.9.1
+jupyter-events==0.12.1
+jupyter-server==2.21.3
+jupyter-server-terminals==0.5.4
+jupyterlab-pygments==0.3.0
 lark==1.3.1
 markupsafe==3.0.3
+matplotlib-inline==0.2.2
+mistune==3.4.0
+nbclient==0.11.0
+nbconvert==7.17.2 ; python_full_version < '3.11'
+nbconvert==7.18.0 ; python_full_version >= '3.11'
+nbformat==5.11.1
+nest-asyncio2==1.7.4
 nodeenv==1.10.0
+overrides==7.7.0 ; python_full_version < '3.12'
 packaging==26.0
+pandocfilters==1.5.1
+parso==0.8.8
 pastel==0.2.1
+pexpect==4.9.0 ; sys_platform != 'emscripten' and sys_platform != 'win32'
 platformdirs==4.9.4
 pluggy==1.6.0
 poethepoet==0.46.0
 pre-commit==4.5.1
+prometheus-client==0.27.0
 prompt-toolkit==3.0.51
+psutil==7.2.2 ; python_full_version < '3.11' or (sys_platform != 'android' and sys_platform != 'cygwin' and sys_platform != 'emscripten')
+ptyprocess==0.7.0 ; os_name != 'nt' or (sys_platform != 'emscripten' and sys_platform != 'win32')
+pure-eval==0.2.4
+pycparser==3.11 ; python_full_version < '3.11' and implementation_name != 'PyPy'
+pycparser==3.12 ; python_full_version >= '3.11' and implementation_name != 'PyPy'
 pygments==2.19.2
 pyproject-api==1.10.1
 pytest==9.1.0
 pytest-cov==7.1.0
+python-dateutil==3.0.0 ; python_full_version < '3.11'
+python-dateutil==4.0.0 ; python_full_version >= '3.11'
 python-discovery==1.4.2
+python-json-logger==4.2.0
+pywinpty==3.1.2 ; os_name == 'nt'
 pyyaml==6.0.3
+pyzmq==27.3.0
 questionary==2.1.1
+referencing==0.37.0
+rfc3339-validator==0.1.4
+rfc3986-validator==0.1.1
+rfc3987-syntax==1.1.0
+rpds-py==0.30.0 ; python_full_version < '3.11'
+rpds-py==2026.9.1 ; python_full_version >= '3.11'
 ruff==0.15.7
+send2trash==2.2.0
+six==1.17.0
+soupsieve==2.10 ; python_full_version < '3.11.5'
+soupsieve==4.1.6 ; python_full_version >= '3.11.5'
+stack-data==0.6.3
 termcolor==3.3.0
+terminado==0.18.1 ; python_full_version < '3.11'
+terminado==0.19.0 ; python_full_version >= '3.11'
+tinycss2==1.5.1 ; python_full_version < '3.11'
 tomli==2.4.0 ; python_full_version <= '3.11'
 tomli-w==1.2.0
 tomlkit==0.15.0
+tornado==6.5.10 ; python_full_version < '3.11'
+tornado==6.6.2 ; python_full_version >= '3.11'
 tox==4.55.1
+traitlets==5.16.1
+turbohtml==1.17.5 ; python_full_version >= '3.11'
 ty==0.0.49
 typing-extensions==4.15.0 ; python_full_version < '3.11'
+typing-extensions==4.16.0 ; python_full_version >= '3.11'
+tzdata==2026.6
+uri-template==1.3.0
 virtualenv==21.2.0
 wcwidth==0.6.0
+webcolors==25.10.0
+webencodings==0.6.1 ; python_full_version < '3.11'
+websocket-client==1.9.2
 wrapt==2.2.1

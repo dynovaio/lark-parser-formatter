@@ -1,0 +1,18 @@
+version: 1
+extends:
+  - ./_site/site.yml
+project:
+  title: Lark Parser Formatter
+  description: A CST-based code formatter for Lark grammar (.lark) files.
+  thumbnail: ./_static/images/thumbnail.png
+  exclude:
+    - _build
+    - ".*"
+    - "**.ipynb_checkpoints"
+    - "notebooks/**"
+  toc:
+    - file: README.md
+    - file: docs/index.md
+    - file: docs/options.md
+    - file: docs/implementation.md
+    - file: CHANGELOG.md
