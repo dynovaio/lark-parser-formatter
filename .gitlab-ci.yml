@@ -283,6 +283,8 @@ pages:
   image: python:3.14
   variables:
     GIT_DEPTH: 0
+    HOST: "127.0.0.1"
+    NODE_OPTIONS: "--dns-result-order=ipv4first"
   environment:
     name: documentation
     url: https://softbutterfly.gitlab.io/open-source/lark-parser-formatter

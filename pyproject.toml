@@ -126,7 +126,7 @@ shell = """
 cp README.md README.md.bak
 trap 'if [ -f README.md.bak ]; then mv -f README.md.bak README.md; fi' EXIT
 python scripts/strip_badges.py
-uv run jupyter book build --html
+HOST="${HOST:-127.0.0.1}" NODE_OPTIONS="${NODE_OPTIONS:---dns-result-order=ipv4first}" uv run jupyter book build --html
 """
 
 [tool.poe.tasks."docs:start"]
