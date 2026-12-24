@@ -189,19 +189,21 @@ print(formatted_grammar)
 
 ## 🚀 Development
 
-This project uses `uv` for dependency and environment management.
+Check out our [Contribution Guide](./CONTRIBUTING.md) and [Code of Conduct](./CODE_OF_CONDUCT.md) for details on setting up your development environment, running tests, and submitting merge requests.
+
+This project uses `uv` for dependency management and `poethepoet` as the task runner:
 
 1. Clone the repository
-2. Sync the dependencies:
+2. Sync all dependency groups:
 
    ```bash
-   uv sync
+   uv sync --all-groups
    ```
 
 3. Run the test suite (validates semantic idempotency and structural equivalence):
 
    ```bash
-   uv run pytest
+   uv run poe test
    ```
 
 ## 📄 License
