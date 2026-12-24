@@ -1,17 +1,17 @@
+[![Community-Project][repository:banner]][dynova:homepage]
+
+[![PyPI - Supported versions][pypi:badge:python]][pypi:package]
+[![PyPI - Package version][pypi:badge:version]][pypi:package]
+[![PyPI - Downloads][pypi:badge:downloads]][pypi:package]
+[![PyPI - License][pypi:badge:license]][pypi:package]
+
+[![Codacy Grade Badge][codacy:grade]][codacy:dashboard]
+[![Codacy Coverage Badge][codacy:coverage]][codacy:dashboard]
+[![GitLab Pipeline Status][repository:pipeline]][repository:commits]
+
 # Lark Parser Formatter
 
 **Code formatter for Lark grammar files.**
-
-[![Community-Project][dynova-banner-community]][dynova-homepage]
-
-[![PyPI - Supported versions][pypi:badge:python]][repository]
-[![PyPI - Package version][pypi:badge:version]][repository]
-[![PyPI - Downloads][pypi:badge:downloads]][repository]
-[![PyPI - License][pypi:badge:license]][repository]
-
-[![Codacy Badge](https://app.codacy.com/project/badge/Grade/ffedfa2be8124aa6936aa7d67a9472c1)](https://app.codacy.com/gl/softbutterfly/lark-parser-formatter/dashboard?utm_source=gl&utm_medium=referral&utm_content=&utm_campaign=Badge_grade)
-[![Codacy Badge](https://app.codacy.com/project/badge/Coverage/ffedfa2be8124aa6936aa7d67a9472c1)](https://app.codacy.com/gl/softbutterfly/lark-parser-formatter/dashboard?utm_source=gl&utm_medium=referral&utm_content=&utm_campaign=Badge_coverage)
-[![pipeline status](https://gitlab.com/softbutterfly/open-source/lark-parser-formatter/badges/master/pipeline.svg)](https://gitlab.com/softbutterfly/open-source/lark-parser-formatter/-/commits/master)
 
 A robust, CST-based code formatter for [Lark](https://github.com/lark-parser/lark) grammar files (`.lark`), designed to bring structural parity and clean visual layouts to your parser definitions.
 
@@ -227,10 +227,17 @@ This project uses `uv` for dependency management and `poethepoet` as the task ru
 
 This project is licensed under the Apache 2.0 License - see the [LICENSE](LICENSE) file for details.
 
-[dynova-homepage]: https://dynova.io
-[dynova-banner-community]: https://gitlab.com/softbutterfly/open-source/open-source-office/-/raw/master/assets/dynova/dynova-open-source--banner--community-project.png
-[repository]: https://gitlab.com/softbutterfly/open-source/lark-parser-formatter
+[dynova:homepage]: https://dynova.io
+[repository:banner]: https://gitlab.com/softbutterfly/open-source/open-source-office/-/raw/master/assets/dynova/dynova-open-source--banner--community-project.png
+[repository:pipeline]: https://gitlab.com/softbutterfly/open-source/lark-parser-formatter/badges/master/pipeline.svg
+[repository:commits]: https://gitlab.com/softbutterfly/open-source/lark-parser-formatter/-/commits/master
+
+[pypi:package]: https://pypi.org/project/lark-parser-formatter/
 [pypi:badge:python]: https://img.shields.io/pypi/pyversions/lark-parser-formatter
 [pypi:badge:version]: https://img.shields.io/pypi/v/lark-parser-formatter
 [pypi:badge:downloads]: https://img.shields.io/pypi/dm/lark-parser-formatter
 [pypi:badge:license]: https://img.shields.io/pypi/l/lark-parser-formatter
+
+[codacy:grade]: https://app.codacy.com/project/badge/Grade/ffedfa2be8124aa6936aa7d67a9472c1
+[codacy:coverage]: https://app.codacy.com/project/badge/Coverage/ffedfa2be8124aa6936aa7d67a9472c1
+[codacy:dashboard]: https://app.codacy.com/gl/softbutterfly/lark-parser-formatter/dashboard
