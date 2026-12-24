@@ -2,16 +2,11 @@
 
 from __future__ import annotations
 
-import sys
+import tomllib as toml
 from collections.abc import Mapping
 from dataclasses import dataclass, fields, replace
 from pathlib import Path
 from typing import Any, Literal
-
-if sys.version_info >= (3, 11):
-    import tomllib as toml
-else:
-    import tomli as toml  # type: ignore
 
 AlignMethod = Literal["none", "trailing", "hanging"]
 CommentStyle = Literal["//", "#"]
