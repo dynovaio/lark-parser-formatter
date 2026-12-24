@@ -10,6 +10,7 @@
 [![PyPI - License][pypi:badge:license]][repository]
 
 [![Codacy Badge](https://app.codacy.com/project/badge/Grade/ffedfa2be8124aa6936aa7d67a9472c1)](https://app.codacy.com/gl/softbutterfly/lark-parser-formatter/dashboard?utm_source=gl&utm_medium=referral&utm_content=&utm_campaign=Badge_grade)
+[![Codacy Badge](https://app.codacy.com/project/badge/Coverage/ffedfa2be8124aa6936aa7d67a9472c1)](https://app.codacy.com/gl/softbutterfly/lark-parser-formatter/dashboard?utm_source=gl&utm_medium=referral&utm_content=&utm_campaign=Badge_coverage)
 [![pipeline status](https://gitlab.com/softbutterfly/open-source/lark-parser-formatter/badges/master/pipeline.svg)](https://gitlab.com/softbutterfly/open-source/lark-parser-formatter/-/commits/master)
 
 A robust, CST-based code formatter for [Lark](https://github.com/lark-parser/lark) grammar files (`.lark`), designed to bring structural parity and clean visual layouts to your parser definitions.
