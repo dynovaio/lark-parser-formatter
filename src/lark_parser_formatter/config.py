@@ -144,6 +144,17 @@ class FormatterConfig:
     emitted at the end of the file with no blank lines between them.
     """
 
+    wrap_long_lines: bool = False
+    """If ``True``, long sequences in ``expansion`` that exceed ``column_limit``
+    are wrapped across lines using Lark backslash line continuations (``\\``).
+    Default is ``False``.
+    """
+
+    reflow_comments: bool = False
+    """If ``True``, consecutive standalone comment lines forming a paragraph
+    are reflowed and wrapped to fit within ``column_limit``. Default is ``False``.
+    """
+
     @classmethod
     def valid_keys(cls) -> frozenset[str]:
         """Return the set of valid configuration field names."""
