@@ -11,8 +11,8 @@ from pathlib import Path
 
 BADGE_PATTERNS = [
     re.compile(r"pypi:badge:"),
-    re.compile(r"Codacy .* Badge"),
-    re.compile(r"Gitlab Pipeline Status"),
+    re.compile(r"Codacy .*Badge|app\.codacy\.com/project/badge/"),
+    re.compile(r"Gitlab Pipeline Status|pipeline status"),
 ]
 
 
