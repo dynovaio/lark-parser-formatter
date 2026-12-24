@@ -208,7 +208,7 @@ This project uses `uv` for dependency management and `poethepoet` as the task ru
 
 ## 📄 License
 
-This project is licensed under the Apache 2.0 License - see the [LICENSE.txt](LICENSE.txt) file for details.
+This project is licensed under the Apache 2.0 License - see the [LICENSE](LICENSE) file for details.
 
 [dynova-homepage]: https://dynova.io
 [dynova-banner-community]: https://gitlab.com/softbutterfly/open-source/open-source-office/-/raw/master/assets/dynova/dynova-open-source--banner--community-project.png

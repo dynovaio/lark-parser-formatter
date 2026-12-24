@@ -6,7 +6,7 @@ readme = { file = "README.md", content-type = "text/markdown" }
 requires-python = ">=3.10.0,<4.0.0"
 license = "Apache-2.0"
 license-files = [
-  "LICENSE.txt",
+  "LICENSE",
 ]
 authors = [
   { name = "Dynova Development Team", email = "dev@dynova.io" },
@@ -238,7 +238,7 @@ unused-type-ignore-comment = "ignore"
 module-name = "lark_parser_formatter"
 module-root = "src"
 source-include = [
-  "LICENSE.txt",
+  "LICENSE",
   "README.md",
   "CHANGELOG.md",
 ]
