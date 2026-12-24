@@ -1,11 +1,17 @@
+[![Community-Project][repository:banner]][dynova:homepage]
+
+[![PyPI - Supported versions][pypi:badge:python]][pypi:package]
+[![PyPI - Package version][pypi:badge:version]][pypi:package]
+[![PyPI - Downloads][pypi:badge:downloads]][pypi:package]
+[![PyPI - License][pypi:badge:license]][pypi:package]
+
+[![Codacy Grade Badge][codacy:grade]][codacy:dashboard]
+[![Codacy Coverage Badge][codacy:coverage]][codacy:dashboard]
+[![GitLab Pipeline Status][repository:pipeline]][repository:commits]
+
 # Lark Parser Formatter
 
 **Code formatter for Lark grammar files.**
-
-[![Community-Project][dynova-banner-community]][dynova-homepage]
-
-![PyPI - Supported versions][pypi:badge:python]
-![PyPI - License][pypi:badge:license]
 
 A robust, CST-based code formatter for [Lark](https://github.com/lark-parser/lark) grammar files (`.lark`), designed to bring structural parity and clean visual layouts to your parser definitions.
 
@@ -62,6 +68,15 @@ View a unified diff of the required changes:
 lark-format --diff path/to/grammar.lark
 ```
 
+### 📥 Reading from Standard Input (`-`)
+
+Use `-` to read from `stdin` and write formatted output to `stdout` (compatible with `--check`, `--diff`, and `--config`, but cannot be combined with `-i`/`--inplace`):
+
+```bash
+cat path/to/grammar.lark | lark-format -
+lark-format --diff - < path/to/grammar.lark
+```
+
 ### ⚙️ Configuration
 
 `lark-format` can be customized using a TOML configuration file. The CLI resolves configuration applying the following order of precedence:
@@ -113,6 +128,7 @@ All options below can be set in any of the three supported TOML sources.
 | Option | Type | Default | Description |
 |---|---|---|---|
 | `column_limit` | `int` | `80` | Soft column limit. Rules whose content exceeds roughly two-thirds of this value are expanded to multiple lines. |
+| `wrap_long_lines` | `bool` | `false` | Wrap long expansion sequences exceeding `column_limit` using Lark backslash line continuations (`\`). |
 | `allow_short_rules_on_a_single_line` | `bool` | `false` | Collapse simple rules onto one line (e.g. `rule : "A" \| "B"`) when they fit within the column limit. |
 | `allow_short_blocks_on_a_single_line` | `bool` | `false` | Collapse inline grouping blocks `( ... )` to one line when they fit within the column limit. |
 
@@ -123,6 +139,7 @@ All options below can be set in any of the three supported TOML sources.
 | Option | Type | Default | Description |
 |---|---|---|---|
 | `comment_style` | `string` | `"//"` | Output style for formatted comments: `"//"` (C-style) or `"#"` (Python-style). Both styles are always accepted on input. |
+| `reflow_comments` | `bool` | `false` | Reflow and wrap consecutive standalone comment paragraph lines to fit within `column_limit`. |
 | `lift_inline_comments` | `bool` | `true` | Promote trailing inline comments to a leading comment line above the rule, alternative, or directive. |
 | `group_imports` | `bool` | `true` | Sort `%import` directives alphabetically and group by import path (relative imports first). |
 | `collapse_imports` | `bool` | `true` | Merge comment-free, non-aliased `%import` directives sharing the same path into `%import path (A, B)`. |
@@ -189,26 +206,38 @@ print(formatted_grammar)
 
 ## 🚀 Development
 
-This project uses `uv` for dependency and environment management.
+Check out our [Contribution Guide](./CONTRIBUTING.md) and [Code of Conduct](./CODE_OF_CONDUCT.md) for details on setting up your development environment, running tests, and submitting merge requests.
+
+This project uses `uv` for dependency management and `poethepoet` as the task runner:
 
 1. Clone the repository
-2. Sync the dependencies:
+2. Sync all dependency groups:
 
    ```bash
-   uv sync
+   uv sync --all-groups
    ```
 
 3. Run the test suite (validates semantic idempotency and structural equivalence):
 
    ```bash
-   uv run pytest
+   uv run poe test
    ```
 
 ## 📄 License
 
-This project is licensed under the Apache 2.0 License - see the [LICENSE.txt](LICENSE.txt) file for details.
+This project is licensed under the Apache 2.0 License - see the [LICENSE](LICENSE) file for details.
 
-[dynova-homepage]: https://dynova.io
-[dynova-banner-community]: https://gitlab.com/softbutterfly/open-source/open-source-office/-/raw/master/assets/dynova/dynova-open-source--banner--community-project.png
-[pypi:badge:python]: https://img.shields.io/badge/python-3.10+-blue.svg
-[pypi:badge:license]: https://img.shields.io/badge/license-Apache%202.0-blue.svg
+[dynova:homepage]: https://dynova.io
+[repository:banner]: https://gitlab.com/softbutterfly/open-source/open-source-office/-/raw/master/assets/dynova/dynova-open-source--banner--community-project.png
+[repository:pipeline]: https://gitlab.com/softbutterfly/open-source/lark-parser-formatter/badges/master/pipeline.svg
+[repository:commits]: https://gitlab.com/softbutterfly/open-source/lark-parser-formatter/-/commits/master
+
+[pypi:package]: https://pypi.org/project/lark-parser-formatter/
+[pypi:badge:python]: https://img.shields.io/pypi/pyversions/lark-parser-formatter
+[pypi:badge:version]: https://img.shields.io/pypi/v/lark-parser-formatter
+[pypi:badge:downloads]: https://img.shields.io/pypi/dm/lark-parser-formatter
+[pypi:badge:license]: https://img.shields.io/pypi/l/lark-parser-formatter
+
+[codacy:grade]: https://app.codacy.com/project/badge/Grade/ffedfa2be8124aa6936aa7d67a9472c1
+[codacy:coverage]: https://app.codacy.com/project/badge/Coverage/ffedfa2be8124aa6936aa7d67a9472c1
+[codacy:dashboard]: https://app.codacy.com/gl/softbutterfly/lark-parser-formatter/dashboard

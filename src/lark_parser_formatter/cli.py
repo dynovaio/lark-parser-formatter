@@ -23,8 +23,9 @@ from .exceptions import FormatterError
     "files",
     nargs=-1,
     type=click.Path(
-        exists=True,
+        exists=False,
         dir_okay=False,
+        allow_dash=True,
         path_type=Path,
     ),
 )
@@ -54,10 +55,25 @@ from .exceptions import FormatterError
     help="Path to config file.",
 )
 def main(files, inplace, check, diff, config):
-    """Format Lark grammar files."""
+    """Format Lark grammar files. Use '-' to read from standard input."""
     if not files:
         click.echo("No files provided.")
         sys.exit(0)
+
+    has_stdin = any(str(f) == "-" for f in files)
+    if has_stdin and inplace:
+        click.echo("Error: Cannot use --inplace with stdin ('-').", err=True)
+        sys.exit(1)
+
+    for file in files:
+        if str(file) == "-":
+            continue
+        if not file.exists():
+            click.echo(f"Error: Path '{file}' does not exist.", err=True)
+            sys.exit(2)
+        if file.is_dir():
+            click.echo(f"Error: Path '{file}' is a directory.", err=True)
+            sys.exit(2)
 
     if config:
         config_path = Path(config)
@@ -72,11 +88,14 @@ def main(files, inplace, check, diff, config):
     has_diffs = False
 
     for file in files:
-        original = file.read_text(encoding="utf-8")
+        is_stdin = str(file) == "-"
+        display_name = "<stdin>" if is_stdin else str(file.name)
+        original = sys.stdin.read() if is_stdin else file.read_text(encoding="utf-8")
         try:
             formatted = format_text(original, formatter_config)
         except (FormatterError, Exception) as e:
-            click.echo(f"Error formatting {file}: {e}", err=True)
+            err_target = "<stdin>" if is_stdin else file
+            click.echo(f"Error formatting {err_target}: {e}", err=True)
             has_diffs = True
             continue
 
@@ -87,8 +106,8 @@ def main(files, inplace, check, diff, config):
                 diff_output = difflib.unified_diff(
                     original.splitlines(keepends=True),
                     formatted.splitlines(keepends=True),
-                    fromfile=str(file.name),
-                    tofile=str(file.name) + " (formatted)",
+                    fromfile=display_name,
+                    tofile=display_name + " (formatted)",
                 )
                 click.echo("".join(diff_output))
 

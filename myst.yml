@@ -15,4 +15,6 @@ project:
     - file: docs/index.md
     - file: docs/options.md
     - file: docs/implementation.md
+    - file: CONTRIBUTING.md
+    - file: CODE_OF_CONDUCT.md
     - file: CHANGELOG.md

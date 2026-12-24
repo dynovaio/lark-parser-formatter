@@ -1,4 +1,8 @@
 version: 1
+project:
+  plugins:
+    - ./_site/plugins/myst-dedup-title.mjs
+    - ./_site/plugins/myst-lightbox.mjs
 site:
   template: book-theme
   options:
@@ -12,4 +16,4 @@ site:
     footer: ./_site/footer.md
   actions:
     - title: "{{VERSION_PLACEHOLDER}}"
-      url: "/open-source/lark-parser-formatter/versions.html"
+      url: "https://softbutterfly.gitlab.io/open-source/lark-parser-formatter/versions.html"
