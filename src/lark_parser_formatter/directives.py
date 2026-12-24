@@ -32,23 +32,26 @@ def _get_import_path_tree(node: Tree):
 
 
 def _get_import_path(node: Tree) -> str:
-    """Return the module path (all but the last component) as a string."""
+    """Return the module path (all but the last component for single imports) preserving all leading dots."""
     pt = _get_import_path_tree(node)
     if pt is None:
         return ""
 
-    is_rel = False
     non_none = [c for c in pt.children if c is not None]
-    if non_none and isinstance(non_none[0], Token) and non_none[0].type == "DOT":
-        is_rel = True
+    leading_dots = 0
+    for child in non_none:
+        if isinstance(child, Token) and child.type == "DOT":
+            leading_dots += 1
+        else:
+            break
 
-    names = [c for c in pt.children if isinstance(c, Tree) and c.data == "name"]
+    prefix = "." * leading_dots
+    names = [c for c in non_none if isinstance(c, Tree) and c.data == "name"]
     if not names:
-        return "."
+        return prefix
     path_parts = names if node.data == "multi_import" else names[:-1]
     if not path_parts:
-        return "." if is_rel else ""
-    prefix = "." if is_rel else ""
+        return prefix
     return prefix + ".".join("".join(t.value for t in p.children if isinstance(t, Token)) for p in path_parts)
 
 
