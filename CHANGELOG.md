@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.2.0 (2026-12-24)
+
+### Bug Fixes
+
+- **portal**: use absolute URL for versions page action in site.yml
+
+### Features
+
+- **portal**: add myst-dedup-title plugin to deduplicate leading H1 in MyST
+- **formatter**: add opt-in wrap_long_lines and reflow_comments options
+- **cli**: support reading grammar input from stdin using '-'
+- **portal**: add interactive lightbox modal for images and mermaid diagrams
+
 ## v0.1.0 (2026-12-23)
 
 ### Bug Fixes
