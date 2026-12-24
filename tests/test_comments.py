@@ -354,3 +354,54 @@ class TestCommentAttacherAndParity:
         assert len(set(cols)) == 1
         # Must align near longest code line (~20), NOT pushed to column 80
         assert cols[0] < 30
+
+
+class TestReflowCommentsAndLineWrapping:
+    def test_reflow_comments_wraps_long_paragraph_idempotently(self):
+        src = (
+            "// This is a very long leading comment that explains the grammar rule in great detail "
+            "and exceeds forty columns easily.\n"
+            'start: "a"\n'
+        )
+        cfg = FormatterConfig(reflow_comments=True, column_limit=45)
+        first = format_text(src, cfg)
+        second = format_text(first, cfg)
+        assert first == second
+        comment_lines = [ln for ln in first.splitlines() if ln.startswith("//")]
+        assert len(comment_lines) >= 2
+        assert all(len(ln) <= 45 for ln in comment_lines)
+
+    def test_reflow_comments_preserves_separators_and_lists(self):
+        src = (
+            "// ---\n"
+            "// - First bullet item that is quite long and should stay separate from the next\n"
+            "// - Second bullet item\n"
+            'start: "a"\n'
+        )
+        cfg = FormatterConfig(reflow_comments=True, column_limit=50, comment_style="#")
+        formatted = format_text(src, cfg)
+        assert "# ---\n" in formatted
+        assert "# - First bullet item" in formatted
+        assert "# - Second bullet item" in formatted
+
+    def test_reflow_comments_does_not_split_inline_comments(self):
+        src = 'start: "a" // an inline comment that is intentionally kept on a single line\n'
+        cfg = FormatterConfig(reflow_comments=True, lift_inline_comments=False, column_limit=40)
+        formatted = format_text(src, cfg)
+        assert formatted.count("//") == 1
+
+    def test_wrap_long_lines_uses_backslash_and_is_semantically_valid(self):
+        from lark import Lark
+
+        src = 'start: "alpha" "beta" "gamma" "delta" "epsilon" "zeta" "eta" "theta"\n'
+        cfg = FormatterConfig(wrap_long_lines=True, column_limit=40, align_colons="none")
+        first = format_text(src, cfg)
+        second = format_text(first, cfg)
+        assert first == second
+        assert " \\\n" in first
+        assert Lark(first).parse("alphabetagammadeltaepsilonzetaetatheta") is not None
+
+    def test_wrap_long_lines_disabled_by_default(self):
+        src = 'start: "alpha" "beta" "gamma" "delta" "epsilon" "zeta" "eta" "theta"\n'
+        formatted = format_text(src, FormatterConfig(column_limit=40))
+        assert "\\" not in formatted

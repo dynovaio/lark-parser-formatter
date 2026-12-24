@@ -287,6 +287,7 @@ grouped_alignments = true
 comment_style = "//"
 align_labels = true
 align_first_tokens = false
+align_pipes_with_colon = false
 allow_short_rules_on_a_single_line = true
 single_line_overrules_hanging_colon = true
 allow_short_blocks_on_a_single_line = true
@@ -295,6 +296,8 @@ lift_inline_comments = true
 group_imports = true
 collapse_imports = false
 group_ignores = true
+wrap_long_lines = false
+reflow_comments = false
 """
         runner = CliRunner()
         with runner.isolated_filesystem():
@@ -303,3 +306,53 @@ group_ignores = true
             _write(Path("lark.toml"), toml_content)
             result = runner.invoke(main, ["--config", "lark.toml", str(p)])
         assert result.exit_code == 0
+
+
+# ---------------------------------------------------------------------------
+# Standard input ('-') support
+# ---------------------------------------------------------------------------
+
+
+class TestStdinSupport:
+    def test_stdin_formats_to_stdout(self):
+        runner = CliRunner()
+        result = runner.invoke(main, ["-"], input='start: "a"|"b"\n')
+        assert result.exit_code == 0
+        assert 'start : "a"' in result.output
+        assert '    | "b"' in result.output
+
+    def test_stdin_check_fails_when_unformatted(self):
+        runner = CliRunner()
+        result = runner.invoke(main, ["--check", "-"], input='start: "a"|"b"\n')
+        assert result.exit_code == 1
+
+    def test_stdin_check_passes_when_formatted(self):
+        runner = CliRunner()
+        result = runner.invoke(main, ["--check", "-"], input='start : "a"\n')
+        assert result.exit_code == 0
+
+    def test_stdin_diff_shows_stdin_header(self):
+        runner = CliRunner()
+        result = runner.invoke(main, ["--diff", "-"], input='start: "a"|"b"\n')
+        assert result.exit_code == 0
+        assert "--- <stdin>" in result.output
+        assert "+++ <stdin> (formatted)" in result.output
+
+    def test_stdin_with_inplace_errors(self):
+        runner = CliRunner()
+        result = runner.invoke(main, ["-i", "-"], input='start: "a"\n')
+        assert result.exit_code == 1
+        assert "Cannot use --inplace with stdin" in result.output
+
+    def test_stdin_with_explicit_config(self):
+        runner = CliRunner()
+        with runner.isolated_filesystem():
+            _write(Path("cfg.toml"), 'comment_style = "#"\n')
+            result = runner.invoke(main, ["--config", "cfg.toml", "-"], input='// hi\nstart: "a"\n')
+        assert result.exit_code == 0
+        assert "# hi" in result.output
+
+    def test_missing_file_exits_nonzero(self):
+        runner = CliRunner()
+        result = runner.invoke(main, ["does_not_exist.lark"])
+        assert result.exit_code == 2

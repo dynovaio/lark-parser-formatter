@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import re
+import textwrap
+
 from lark import Token, Tree
 from lark.visitors import Interpreter
 
@@ -11,6 +14,7 @@ from .config import FormatterConfig
 from .directives import DirectivePlanner, _get_import_path, _SyntheticMultiImport
 
 _COMMENT_MARKER = "\x00LARK_TRAILING_COMMENT\x00"
+_REFLOW_BREAK_RE = re.compile(r"^([-=*_~#]{3,}|[-*+]\s|\d+[.)]\s|>\s|```)")
 
 
 class LarkFormatterVisitor(Interpreter):
@@ -113,8 +117,7 @@ class LarkFormatterVisitor(Interpreter):
                     self._emit_gap_newlines(child.line - prev_end_line - 1)
                 else:
                     self._enforce_min_empty_lines()
-                for c in child.comments:
-                    self._emit_comment_text(c.text)
+                self._emit_leading_comments(child.comments)
                 prev_end_line = child.end_line
                 prev_group_id = None
                 continue
@@ -269,6 +272,53 @@ class LarkFormatterVisitor(Interpreter):
         self.write_indent()
         self.write(self._format_comment_str(text) + "\n")
 
+    def _emit_leading_comments(self, comments: list[Comment]) -> None:
+        """Emit leading comment lines, reflowing paragraphs when ``reflow_comments`` is enabled."""
+        if not comments:
+            return
+        if not getattr(self.config, "reflow_comments", False):
+            for c in comments:
+                self._emit_comment_text(c.text)
+            return
+
+        style = getattr(self.config, "comment_style", "//")
+        indent_len = self.current_indent
+        prefix_len = len(style) + 1
+        max_width = max(20, getattr(self.config, "column_limit", 80) - indent_len - prefix_len)
+
+        paragraph: list[str] = []
+
+        def flush_paragraph() -> None:
+            if not paragraph:
+                return
+            joined = " ".join(paragraph)
+            wrapped = textwrap.wrap(
+                joined,
+                width=max_width,
+                break_long_words=False,
+                break_on_hyphens=False,
+            )
+            for line in wrapped:
+                self._emit_comment_text(line)
+            paragraph.clear()
+
+        for c in comments:
+            raw = c.text.strip()
+            if raw.startswith("//"):
+                clean = raw[2:].strip()
+            elif raw.startswith("#"):
+                clean = raw[1:].strip()
+            else:
+                clean = raw
+
+            if not clean or _REFLOW_BREAK_RE.match(clean):
+                flush_paragraph()
+                self._emit_comment_text(clean)
+            else:
+                paragraph.append(clean)
+
+        flush_paragraph()
+
     def _emit_inline_comment_obj(self, comment: Comment) -> None:
         """Emit an inline trailing comment on the current line."""
         if self.is_dry_run:
@@ -325,8 +375,7 @@ class LarkFormatterVisitor(Interpreter):
         self._enforce_min_empty_lines()
         nc = self.comment_map.get(id(tree))
         if nc:
-            for c in nc.leading:
-                self._emit_comment_text(c.text)
+            self._emit_leading_comments(nc.leading)
             if self.config.lift_inline_comments and nc.header_inline:
                 self._emit_comment_text(nc.header_inline.text)
         self.write("%override ")
@@ -348,8 +397,7 @@ class LarkFormatterVisitor(Interpreter):
         self._enforce_min_empty_lines()
         nc = self.comment_map.get(id(tree))
         if nc:
-            for c in nc.leading:
-                self._emit_comment_text(c.text)
+            self._emit_leading_comments(nc.leading)
             if self.config.lift_inline_comments and nc.header_inline:
                 self._emit_comment_text(nc.header_inline.text)
         self.write("%extend ")
@@ -372,8 +420,7 @@ class LarkFormatterVisitor(Interpreter):
         self._last_was_declare = True
         nc = self.comment_map.get(id(tree))
         if nc:
-            for c in nc.leading:
-                self._emit_comment_text(c.text)
+            self._emit_leading_comments(nc.leading)
             if self.config.lift_inline_comments and nc.trailing:
                 self._emit_comment_text(nc.trailing.text)
 
@@ -399,8 +446,7 @@ class LarkFormatterVisitor(Interpreter):
         self._last_was_ignore = True
         nc = self.comment_map.get(id(tree))
         if nc:
-            for c in nc.leading:
-                self._emit_comment_text(c.text)
+            self._emit_leading_comments(nc.leading)
             if self.config.lift_inline_comments and nc.trailing:
                 self._emit_comment_text(nc.trailing.text)
         elif not self._use_comment_markers and getattr(tree.meta, "line", 0):
@@ -533,8 +579,7 @@ class LarkFormatterVisitor(Interpreter):
         self._current_node_comments = nc
 
         if nc and not self._in_directive_wrapper:
-            for c in nc.leading:
-                self._emit_comment_text(c.text)
+            self._emit_leading_comments(nc.leading)
             if self.config.lift_inline_comments and nc.header_inline:
                 self._emit_comment_text(nc.header_inline.text)
 
@@ -682,16 +727,14 @@ class LarkFormatterVisitor(Interpreter):
                 else:
                     self.write("\n")
                     if ac:
-                        for c in ac.leading:
-                            self._emit_comment_text(c.text)
+                        self._emit_leading_comments(ac.leading)
                         if self.config.lift_inline_comments and ac.trailing is not None:
                             self._emit_comment_text(ac.trailing.text)
                     self.write_indent()
                     self._write_pipe()
             elif not is_root and not self.force_single_line and ac:
                 # Inside a multi-line block's first alternative, emit any leading comments
-                for c in ac.leading:
-                    self._emit_comment_text(c.text)
+                self._emit_leading_comments(ac.leading)
 
             for item in alt_items:
                 if isinstance(item, Tree):
@@ -739,17 +782,43 @@ class LarkFormatterVisitor(Interpreter):
             elif isinstance(child, Token):
                 self.write(child.value)
 
+    def _render_expansion_item(self, item: Tree | Token) -> str:
+        """Render a single expansion child to a string without mutating output."""
+        if isinstance(item, Token):
+            return item.value
+        saved_output = self.output
+        self.output = []
+        try:
+            self.visit(item)
+            return "".join(self.output)
+        finally:
+            self.output = saved_output
+
     def expansion(self, tree: Tree) -> None:
+        wrap = getattr(self.config, "wrap_long_lines", False) and not self.force_single_line
+        wrap_col = max(self.get_current_column(), self.current_indent) if wrap else 0
+        col_limit = getattr(self.config, "column_limit", 80)
+
         first = True
         for child in tree.children:
             if child is None:
                 continue
-            if not first:
-                self.write(" ")
-            if isinstance(child, Tree):
-                self.visit(child)
-            elif isinstance(child, Token):
-                self.write(child.value)
+            if wrap:
+                item_str = self._render_expansion_item(child)
+                if not first:
+                    # Reserve 2 chars for trailing " \\" continuation marker
+                    if "\n" not in item_str and self.get_current_column() + 1 + len(item_str) + 2 > col_limit:
+                        self.write(" \\\n" + " " * wrap_col)
+                    else:
+                        self.write(" ")
+                self.write(item_str)
+            else:
+                if not first:
+                    self.write(" ")
+                if isinstance(child, Tree):
+                    self.visit(child)
+                elif isinstance(child, Token):
+                    self.write(child.value)
             first = False
 
     def maybe(self, tree: Tree) -> None:
@@ -786,8 +855,7 @@ class LarkFormatterVisitor(Interpreter):
 
         nc = self.comment_map.get(id(tree))
         if nc:
-            for c in nc.leading:
-                self._emit_comment_text(c.text)
+            self._emit_leading_comments(nc.leading)
             if self.config.lift_inline_comments and nc.trailing:
                 self._emit_comment_text(nc.trailing.text)
 
@@ -845,8 +913,7 @@ class LarkFormatterVisitor(Interpreter):
 
             nc = self.comment_map.get(id(tree))
             if nc:
-                for c in nc.leading:
-                    self._emit_comment_text(c.text)
+                self._emit_leading_comments(nc.leading)
                 if self.config.lift_inline_comments and nc.trailing:
                     self._emit_comment_text(nc.trailing.text)
 

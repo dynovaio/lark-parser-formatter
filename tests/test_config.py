@@ -108,7 +108,9 @@ class TestFormatterConfigDiscoveryAndLsp:
         assert "align_colons" in keys
         assert "group_ignores" in keys
         assert "align_pipes_with_colon" in keys
-        assert len(keys) == 20
+        assert "wrap_long_lines" in keys
+        assert "reflow_comments" in keys
+        assert len(keys) == 22
 
     def test_from_dict_ignores_unknown(self):
         cfg = FormatterConfig.from_dict({"indent_width": 2, "unknown_key": 999})
