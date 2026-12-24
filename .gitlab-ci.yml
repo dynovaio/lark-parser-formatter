@@ -57,7 +57,7 @@ test:
   script:
     - uv run tox -e coverage
     - |
-      if [ "$CI_COMMIT_BRANCH" = "master" ] && [ -n "${CODACY_PROJECT_TOKEN:-}" ]; then
+      if [ "$CI_COMMIT_BRANCH" = "master" ] && { [ -n "${CODACY_PROJECT_TOKEN:-}" ] || [ -n "${CODACY_API_TOKEN:-}" ]; }; then
         bash <(curl -Ls https://coverage.codacy.com/get.sh) report -r cobertura.xml
       fi
     - |

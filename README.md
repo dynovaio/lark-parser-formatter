@@ -4,8 +4,13 @@
 
 [![Community-Project][dynova-banner-community]][dynova-homepage]
 
-![PyPI - Supported versions][pypi:badge:python]
-![PyPI - License][pypi:badge:license]
+[![PyPI - Supported versions][pypi:badge:python]][repository]
+[![PyPI - Package version][pypi:badge:version]][repository]
+[![PyPI - Downloads][pypi:badge:downloads]][repository]
+[![PyPI - License][pypi:badge:license]][repository]
+
+[![Codacy Badge](https://app.codacy.com/project/badge/Grade/ffedfa2be8124aa6936aa7d67a9472c1)](https://app.codacy.com/gl/softbutterfly/lark-parser-formatter/dashboard?utm_source=gl&utm_medium=referral&utm_content=&utm_campaign=Badge_grade)
+[![pipeline status](https://gitlab.com/softbutterfly/open-source/lark-parser-formatter/badges/master/pipeline.svg)](https://gitlab.com/softbutterfly/open-source/lark-parser-formatter/-/commits/master)
 
 A robust, CST-based code formatter for [Lark](https://github.com/lark-parser/lark) grammar files (`.lark`), designed to bring structural parity and clean visual layouts to your parser definitions.
 
@@ -223,5 +228,8 @@ This project is licensed under the Apache 2.0 License - see the [LICENSE](LICENS
 
 [dynova-homepage]: https://dynova.io
 [dynova-banner-community]: https://gitlab.com/softbutterfly/open-source/open-source-office/-/raw/master/assets/dynova/dynova-open-source--banner--community-project.png
-[pypi:badge:python]: https://img.shields.io/badge/python-3.10+-blue.svg
-[pypi:badge:license]: https://img.shields.io/badge/license-Apache%202.0-blue.svg
+[repository]: https://gitlab.com/softbutterfly/open-source/lark-parser-formatter
+[pypi:badge:python]: https://img.shields.io/pypi/pyversions/lark-parser-formatter
+[pypi:badge:version]: https://img.shields.io/pypi/v/lark-parser-formatter
+[pypi:badge:downloads]: https://img.shields.io/pypi/dm/lark-parser-formatter
+[pypi:badge:license]: https://img.shields.io/pypi/l/lark-parser-formatter
