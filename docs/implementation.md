@@ -11,7 +11,7 @@ a detailed per-option implementation plan.
 
 ```mermaid
 flowchart TD
-    InputText["Source .lark text"] --> Parser["Cached LALR Parser<br/>grammars/lark.lark + CommentStash"]
+    InputText["Source .lark text"] --> Parser["Cached LALR Parser<br/>grammars/lark4fmt.lark + CommentStash"]
     Parser -- "CST + normalized Comments" --> Attacher["CommentAttacher<br/>comments.py"]
     Attacher -- "CommentMap + TopItems" --> Planner["DirectivePlanner<br/>directives.py"]
     Planner -- "Ordered children list" --> Alignment["AlignmentManager<br/>alignment.py"]
@@ -27,14 +27,14 @@ flowchart TD
 ### `api.py` — `format_text()` & `format_range()`
 
 Entry points. Uses a cached LALR parser (`_get_parser()`) backed by the dedicated
-`grammars/lark.lark` grammar and a `ContextVar` `CommentStash`. Wraps Lark parse
+`grammars/lark4fmt.lark` grammar and a `ContextVar` `CommentStash`. Wraps Lark parse
 errors in `FormatterSyntaxError` and applies post-processing:
 
 - Caps blank lines at `max_empty_lines_to_keep`
 - Strips trailing whitespace outside multiline `REGEXP` tokens
 - Ensures file ends with exactly one newline
 
-### `grammars/lark.lark` — Dedicated Formatter Grammar
+### `grammars/lark4fmt.lark` — Dedicated Formatter Grammar
 
 Replaces Lark's bundled `lark/grammars/lark.lark` (which omits `%extend`, `%override` on terminals,
 and `?!` modifiers) with a self-contained LALR grammar aligned with `lark.load_grammar`.
