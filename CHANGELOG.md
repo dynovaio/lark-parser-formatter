@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.2.1 (2026-12-24)
+
+### Bug Fixes
+
+- **directives**: support and preserve multi-dot relative import paths
+
+### Code Refactoring
+
+- **grammar**: rename internal formatter grammar to lark4fmt.lark
+
 ## v0.2.0 (2026-12-24)
 
 ### Bug Fixes
