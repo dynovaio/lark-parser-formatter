@@ -24,7 +24,7 @@ statement : "%ignore" expansions              -> ignore
           | "%extend" (rule | token)          -> extend_rule
           | "%declare" name+                  -> declare
 
-!import_path : "."? name ("." name)*
+!import_path : "."* name ("." name)*
 name_list    : "(" name ("," name)* ")"
 
 expansions : alias (_VBAR alias)*

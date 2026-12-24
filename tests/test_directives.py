@@ -9,10 +9,11 @@ Covers:
 - Collapse of same-path non-aliased imports
 """
 
-import lark as lark_lib
 from lark import Lark, Token, Tree
 
+import lark_parser_formatter
 from lark_parser_formatter.api import format_text
+from lark_parser_formatter.comments import CommentStash
 from lark_parser_formatter.config import FormatterConfig
 from lark_parser_formatter.directives import (
     _get_import_full_path,
@@ -36,13 +37,10 @@ def cfg(**kw) -> FormatterConfig:
 def _parse_import_tree(import_stmt: str) -> Tree:
     """Parse a single %import statement and return the import Tree node."""
     full_grammar = f'start: r\nr: "x"\n{import_stmt}\n'
-    from lark_parser_formatter.api import format_text as _ft  # noqa: F401
-    from lark_parser_formatter.comments import CommentStash
-
     comments = CommentStash()
     parser = Lark.open(
-        "grammars/lark.lark",
-        rel_to=lark_lib.__file__,
+        "grammars/lark4fmt.lark",
+        rel_to=lark_parser_formatter.__file__,
         parser="lalr",
         keep_all_tokens=True,
         propagate_positions=True,
@@ -71,6 +69,16 @@ class TestHelperFunctions:
         node = _parse_import_tree("%import a.b.NUMBER")
         result = _get_import_path(node)
         assert "a" in result or "b" in result
+
+    def test_get_import_path_relative_single_and_multi_dot(self):
+        assert _get_import_path(_parse_import_tree("%import .common.WS")) == ".common"
+        assert _get_import_path(_parse_import_tree("%import ..common.WS")) == "..common"
+        assert _get_import_path(_parse_import_tree("%import ...shared.tokens (IDENT, NUMBER)")) == "...shared.tokens"
+
+    def test_is_relative_path_multi_dot(self):
+        assert _is_relative_path(_parse_import_tree("%import .common.WS")) is True
+        assert _is_relative_path(_parse_import_tree("%import ..common.WS")) is True
+        assert _is_relative_path(_parse_import_tree("%import ...shared.tokens (IDENT, NUMBER)")) is True
 
     def test_get_import_symbol_common(self):
         node = _parse_import_tree("%import common.NUMBER")
@@ -212,6 +220,35 @@ rule1: "a"
         formatted = format_text(grammar, cfg(group_imports=True))
         assert "CNAME" in formatted
         assert "WS" in formatted
+
+    def test_collapse_imports_preserves_multi_dot_relative_paths(self):
+        """Collapsing multi-dot relative imports preserves all leading dots."""
+        grammar = """
+start: rule1
+rule1: "a"
+%import ..common.WS
+%import ..common.NUMBER
+"""
+        formatted = format_text(grammar, cfg(group_imports=True, collapse_imports=True))
+        assert "%import ..common (NUMBER, WS)" in formatted
+        assert "%import .common (" not in formatted
+
+    def test_group_imports_separates_single_and_multi_dot_relative_groups(self):
+        """Single-dot, multi-dot, and absolute imports stay in distinct groups, relative-first."""
+        grammar = """
+start: rule1
+rule1: "a"
+%import common.WS
+%import .local.A
+%import ..parent.B
+"""
+        formatted = format_text(grammar, cfg(group_imports=True, collapse_imports=False))
+        idx_parent = formatted.index("%import ..parent.B")
+        idx_local = formatted.index("%import .local.A")
+        idx_abs = formatted.index("%import common.WS")
+        assert idx_parent < idx_local < idx_abs
+        assert "\n\n" in formatted[idx_parent:idx_local]
+        assert "\n\n" in formatted[idx_local:idx_abs]
 
 
 # ---------------------------------------------------------------------------

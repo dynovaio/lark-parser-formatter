@@ -350,3 +350,16 @@ class TestLarkSyntaxCoverage:
             ),
         )
         assert "(rule | token)" in formatted
+
+    def test_multi_dot_relative_imports_formatting_and_idempotency(self):
+        src = (
+            'start: "a"\n'
+            "%import ..common.CNAME -> NAME\n"
+            "%import ...shared.tokens (IDENT, NUMBER)\n"
+            "%import ..common.WS\n"
+        )
+        formatted = format_text(src)
+        assert "%import ...shared.tokens (IDENT, NUMBER)\n" in formatted
+        assert "%import ..common.WS\n" in formatted
+        assert "%import ..common.CNAME -> NAME\n" in formatted
+        assert format_text(formatted) == formatted
