@@ -30,6 +30,8 @@
 | [group_imports](#group_imports) | `true` | `bool` |
 | [collapse_imports](#collapse_imports) | `true` | `bool` |
 | [group_ignores](#group_ignores) | `true` | `bool` |
+| [wrap_long_lines](#wrap_long_lines) | `false` | `bool` |
+| [reflow_comments](#reflow_comments) | `false` | `bool` |
 
 ---
 
@@ -632,4 +634,42 @@ rule : "a"
 rule : "a"
 
 %ignore NL
+```
+
+---
+
+## wrap_long_lines
+
+When `true`, long sequences inside a single expansion that exceed `column_limit`
+are wrapped across lines using Lark's explicit backslash line continuation
+(`\`).
+
+**Default:** `false`
+
+**Examples:**
+
+```lark
+// wrap_long_lines = true, column_limit = 40, align_colons = "none"
+start: "alpha" "beta" "gamma" "delta" \
+       "epsilon" "zeta" "eta" "theta"
+```
+
+---
+
+## reflow_comments
+
+When `true`, consecutive standalone comment lines forming a paragraph are
+joined and wrapped to fit within `column_limit`. Visual separators (`---`, `===`) and list items (`-`, `*`,
+`1.`) are preserved as paragraph breaks.
+
+**Default:** `false`
+
+**Examples:**
+
+```lark
+// reflow_comments = true, column_limit = 45
+// This is a very long leading comment
+// that explains the grammar rule in great
+// detail.
+start : "a"
 ```
