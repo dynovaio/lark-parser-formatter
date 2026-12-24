@@ -31,7 +31,7 @@ def _dispatch_comment(token: Token) -> Token:
 @lru_cache(maxsize=1)
 def _get_parser() -> Lark:
     """Build and cache the dedicated LALR parser for ``.lark`` grammars."""
-    grammar_path = Path(__file__).parent / "grammars" / "lark.lark"
+    grammar_path = Path(__file__).parent / "grammars" / "lark4fmt.lark"
     grammar_text = grammar_path.read_text(encoding="utf-8")
     return Lark(
         grammar_text,

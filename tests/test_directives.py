@@ -9,10 +9,11 @@ Covers:
 - Collapse of same-path non-aliased imports
 """
 
-import lark as lark_lib
 from lark import Lark, Token, Tree
 
+import lark_parser_formatter
 from lark_parser_formatter.api import format_text
+from lark_parser_formatter.comments import CommentStash
 from lark_parser_formatter.config import FormatterConfig
 from lark_parser_formatter.directives import (
     _get_import_full_path,
@@ -36,13 +37,10 @@ def cfg(**kw) -> FormatterConfig:
 def _parse_import_tree(import_stmt: str) -> Tree:
     """Parse a single %import statement and return the import Tree node."""
     full_grammar = f'start: r\nr: "x"\n{import_stmt}\n'
-    from lark_parser_formatter.api import format_text as _ft  # noqa: F401
-    from lark_parser_formatter.comments import CommentStash
-
     comments = CommentStash()
     parser = Lark.open(
-        "grammars/lark.lark",
-        rel_to=lark_lib.__file__,
+        "grammars/lark4fmt.lark",
+        rel_to=lark_parser_formatter.__file__,
         parser="lalr",
         keep_all_tokens=True,
         propagate_positions=True,
