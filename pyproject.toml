@@ -129,15 +129,10 @@ indent_width = 4
 "freeze:dev" = "uv export --format requirements.txt --all-groups --no-hashes --no-annotate --no-header --output-file requirements.dev.txt"
 
 [tool.poe.tasks."docs:build"]
-shell = """
-cp README.md README.md.bak
-trap 'if [ -f README.md.bak ]; then mv -f README.md.bak README.md; fi' EXIT
-python scripts/strip_badges.py
-HOST="${HOST:-127.0.0.1}" NODE_OPTIONS="${NODE_OPTIONS:---dns-result-order=ipv4first}" uv run jupyter book build --html
-"""
+shell = 'HOST="${HOST:-127.0.0.1}" NODE_OPTIONS="${NODE_OPTIONS:---dns-result-order=ipv4first}" uv run jupyter book build --html'
 
 [tool.poe.tasks."docs:start"]
-shell = "uv run jupyter book start"
+shell = 'HOST="${HOST:-127.0.0.1}" NODE_OPTIONS="${NODE_OPTIONS:---dns-result-order=ipv4first}" uv run jupyter book start'
 
 [tool.poe.tasks."release"]
 shell = """
