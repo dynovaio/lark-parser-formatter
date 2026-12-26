@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.0 (2026-12-26)
+
+### Bug Fixes
+
+- **directives**: preserve all symbols when collapsing multi_import and respect #region boundaries
+- **comments**: preserve leading hash in comment bodies and protect region/tool directives from reflow
+
+### Features
+
+- **formatter**: support lark-fmt off/on suppression blocks and add format_fragment API
+
 ## v0.2.1 (2026-12-24)
 
 ### Bug Fixes
