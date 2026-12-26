@@ -1,0 +1,15 @@
+- id: lark-format
+  name: lark-format
+  description: Format Lark grammar (.lark) files in-place.
+  entry: lark-format --inplace
+  language: python
+  files: \.lark$
+  types: [text]
+
+- id: lark-format-check
+  name: lark-format (check)
+  description: Check formatting of Lark grammar (.lark) files without modifying them.
+  entry: lark-format --check --diff
+  language: python
+  files: \.lark$
+  types: [text]
