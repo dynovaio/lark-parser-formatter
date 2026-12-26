@@ -37,28 +37,32 @@ def _get_import_path_tree(node: Tree):
     return None
 
 
+def _token_text(node: Tree) -> str:
+    """Concatenate the values of direct ``Token`` children of *node*."""
+    return "".join(t.value for t in node.children if isinstance(t, Token))
+
+
+def _count_leading_dots(children: list) -> int:
+    """Count consecutive leading ``DOT`` tokens in an ``import_path`` child list."""
+    count = 0
+    for child in children:
+        if isinstance(child, Token) and child.type == "DOT":
+            count += 1
+        else:
+            break
+    return count
+
+
 def _get_import_path(node: Tree) -> str:
     """Return the module path (all but the last component for single imports) preserving all leading dots."""
     pt = _get_import_path_tree(node)
     if pt is None:
         return ""
-
     non_none = [c for c in pt.children if c is not None]
-    leading_dots = 0
-    for child in non_none:
-        if isinstance(child, Token) and child.type == "DOT":
-            leading_dots += 1
-        else:
-            break
-
-    prefix = "." * leading_dots
+    prefix = "." * _count_leading_dots(non_none)
     names = [c for c in non_none if isinstance(c, Tree) and c.data == "name"]
-    if not names:
-        return prefix
     path_parts = names if node.data == "multi_import" else names[:-1]
-    if not path_parts:
-        return prefix
-    return prefix + ".".join("".join(t.value for t in p.children if isinstance(t, Token)) for p in path_parts)
+    return prefix + ".".join(_token_text(p) for p in path_parts) if path_parts else prefix
 
 
 def _get_import_full_path(node: Tree) -> str:
@@ -73,26 +77,29 @@ def _get_import_full_path(node: Tree) -> str:
     )
 
 
+def _extract_multi_import_symbols(node: Tree) -> list[str]:
+    """Extract all symbol names from a ``multi_import`` node's ``name_list``."""
+    name_list = next((c for c in node.children if isinstance(c, Tree) and c.data == "name_list"), None)
+    if name_list is None:
+        return []
+    return [
+        sym
+        for item in name_list.children
+        if isinstance(item, Tree) and item.data == "name" and (sym := _token_text(item))
+    ]
+
+
 def _get_import_symbols(node: Tree) -> list[str]:
     """Return all imported symbol names for both ``import`` and ``multi_import`` nodes."""
     if node.data == "multi_import":
-        symbols: list[str] = []
-        for child in node.children:
-            if isinstance(child, Tree) and child.data == "name_list":
-                for item in child.children:
-                    if isinstance(item, Tree) and item.data == "name":
-                        sym = "".join(t.value for t in item.children if isinstance(t, Token))
-                        if sym:
-                            symbols.append(sym)
-        return symbols
+        return _extract_multi_import_symbols(node)
     pt = _get_import_path_tree(node)
     if pt is None:
         return []
     names = [c for c in pt.children if isinstance(c, Tree) and c.data == "name"]
     if not names:
         return []
-    last_name = names[-1]
-    sym = "".join(t.value for t in last_name.children if isinstance(t, Token))
+    sym = _token_text(names[-1])
     return [sym] if sym else []
 
 
@@ -227,49 +234,41 @@ class DirectivePlanner:
             result.extend(self._plan_segment(segment, comment_map))
         return result
 
+    @staticmethod
+    def _classify_segment_items(
+        items: list[Tree | StandaloneCommentBlock | RawSourceBlock],
+    ) -> tuple[list[Tree], list[Tree], list]:
+        import_nodes: list[Tree] = []
+        ignore_nodes: list[Tree] = []
+        other_nodes: list = []
+        for child in items:
+            if isinstance(child, Tree) and child.data in ("import", "multi_import"):
+                import_nodes.append(child)
+            elif isinstance(child, Tree) and child.data == "ignore":
+                ignore_nodes.append(child)
+            else:
+                other_nodes.append(child)
+        return import_nodes, ignore_nodes, other_nodes
+
     def _plan_segment(
         self,
         items: list[Tree | StandaloneCommentBlock | RawSourceBlock],
         comment_map: dict[int, NodeComments] | None = None,
     ) -> list:
         """Reorder directives within a single region-bounded segment."""
-        import_nodes: list[Tree] = []
-        ignore_nodes: list[Tree] = []
-        other_nodes: list = []
+        import_nodes, ignore_nodes, other_nodes = self._classify_segment_items(items)
+        ordered_imports = self._order_imports(import_nodes, comment_map) if import_nodes else []
 
-        for child in items:
-            if isinstance(child, StandaloneCommentBlock):
-                other_nodes.append(child)
-            elif isinstance(child, Tree):
-                if child.data in ("import", "multi_import"):
-                    import_nodes.append(child)
-                elif child.data == "ignore":
-                    ignore_nodes.append(child)
-                else:
-                    other_nodes.append(child)
+        if ignore_nodes and not self.config.group_ignores:
+            if not self.config.group_imports:
+                return list(items)
+            rebuilt = [c for c in items if not (isinstance(c, Tree) and c.data in ("import", "multi_import"))]
+            return rebuilt + ordered_imports
 
         result: list = list(other_nodes)
-
-        if import_nodes:
-            ordered = self._order_imports(import_nodes, comment_map)
-            result.extend(ordered)
-
-        if ignore_nodes and self.config.group_ignores:
+        result.extend(ordered_imports)
+        if ignore_nodes:
             result.extend(ignore_nodes)
-        elif ignore_nodes and not self.config.group_ignores:
-            if not self.config.group_imports:
-                result = list(items)
-            else:
-                # Reinsert ignore_nodes in relative order among other_nodes, keeping imports grouped
-                rebuilt: list = []
-                for child in items:
-                    if isinstance(child, Tree) and child.data in ("import", "multi_import"):
-                        continue
-                    rebuilt.append(child)
-                if import_nodes:
-                    rebuilt.extend(self._order_imports(import_nodes, comment_map))
-                result = rebuilt
-
         return result
 
     def _order_imports(
@@ -300,12 +299,8 @@ class DirectivePlanner:
             prev_path = path
         return result
 
-    def _collapse(
-        self,
-        sorted_nodes: list[Tree],
-        comment_map: dict[int, NodeComments] | None = None,
-    ) -> list:
-        """Merge non-aliased, comment-free imports sharing the same path."""
+    @staticmethod
+    def _group_imports_by_path(sorted_nodes: list[Tree]) -> list[tuple[str, list[Tree]]]:
         groups: dict[str, list[Tree]] = {}
         order: list[str] = []
         for node in sorted_nodes:
@@ -314,35 +309,43 @@ class DirectivePlanner:
                 groups[path] = []
                 order.append(path)
             groups[path].append(node)
+        return [(path, groups[path]) for path in order]
 
+    @staticmethod
+    def _collapse_path_group(
+        path: str,
+        nodes_in_group: list[Tree],
+        comment_map: dict[int, NodeComments] | None,
+    ) -> list:
+        if not path.lstrip("."):
+            return list(nodes_in_group)
+
+        collapsible = [n for n in nodes_in_group if not _has_alias(n) and not _has_node_comments(n, comment_map)]
+        non_collapsible = [n for n in nodes_in_group if _has_alias(n) or _has_node_comments(n, comment_map)]
+        emitted: list = []
+
+        if collapsible:
+            merged_symbols = sorted(
+                {sym for n in collapsible for sym in _get_import_symbols(n)},
+                key=lambda s: (s.lower(), s),
+            )
+            if len(merged_symbols) == 1 and len(collapsible) == 1 and collapsible[0].data == "import":
+                emitted.extend(collapsible)
+            elif merged_symbols:
+                emitted.append(_SyntheticMultiImport(path=path, symbols=merged_symbols))
+
+        emitted.extend(sorted(non_collapsible, key=_import_sort_key))
+        return emitted
+
+    def _collapse(
+        self,
+        sorted_nodes: list[Tree],
+        comment_map: dict[int, NodeComments] | None = None,
+    ) -> list:
+        """Merge non-aliased, comment-free imports sharing the same path."""
         result: list = []
-        prev_path: str | None = None
-        for path in order:
-            nodes_in_group = groups[path]
-            if prev_path is not None and path != prev_path:
+        for idx, (path, nodes_in_group) in enumerate(self._group_imports_by_path(sorted_nodes)):
+            if idx > 0:
                 result.append(None)
-            prev_path = path
-
-            if not path.lstrip("."):
-                result.extend(nodes_in_group)
-                continue
-
-            collapsible = [n for n in nodes_in_group if not _has_alias(n) and not _has_node_comments(n, comment_map)]
-            non_collapsible = [n for n in nodes_in_group if _has_alias(n) or _has_node_comments(n, comment_map)]
-
-            if collapsible:
-                merged_symbols = sorted(
-                    {sym for n in collapsible for sym in _get_import_symbols(n)},
-                    key=lambda s: (s.lower(), s),
-                )
-                if len(merged_symbols) >= 2:
-                    result.append(_SyntheticMultiImport(path=path, symbols=merged_symbols))
-                elif len(merged_symbols) == 1:
-                    if len(collapsible) == 1 and collapsible[0].data == "import":
-                        result.extend(collapsible)
-                    else:
-                        result.append(_SyntheticMultiImport(path=path, symbols=merged_symbols))
-
-            result.extend(sorted(non_collapsible, key=_import_sort_key))
-
+            result.extend(self._collapse_path_group(path, nodes_in_group, comment_map))
         return result
