@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.4.0 (2026-12-26)
+
+### Code Refactoring
+
+- **cli**: extract path validation, config resolution, and file processing helpers
+- **core**: decompose alignment, directives, and comments helpers for clarity
+- **visitor**: eliminate duplicate helpers and decompose complex formatting methods
+- **portal**: replace dynamic builtin imports and split lightbox controller helpers
+
+### Features
+
+- **pre-commit**: add official pre-commit hooks manifest
+
 ## v0.3.0 (2026-12-26)
 
 ### Bug Fixes
