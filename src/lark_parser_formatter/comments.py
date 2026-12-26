@@ -2,9 +2,74 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
+from typing import Literal
 
 from lark import Token, Tree
+
+_COMMENT_PREFIX_RE = re.compile(r"^(?://|#)\s?(.*)$")
+_REGION_START_RE = re.compile(r"^#?region(?:\b|$)", re.IGNORECASE)
+_REGION_END_RE = re.compile(r"^#?endregion(?:\b|$)", re.IGNORECASE)
+_FMT_TOGGLE_RE = re.compile(
+    r"^lark-(?:fmt|formatter)\s*:\s*(off|on)\b",
+    re.IGNORECASE,
+)
+_SPECIAL_DIRECTIVE_BODY_RE = re.compile(
+    r"^(?:"
+    r"#?(?:region|endregion)(?:\b|$)"
+    r"|lark-(?:fmt|formatter|lint|parser)\s*:"
+    r"|noqa(?:\b|:)"
+    r"|-\*-.*-\*-$"
+    r")",
+    re.IGNORECASE,
+)
+
+
+def strip_comment_prefix(raw_text: str) -> str:
+    """Strip at most ONE leading ``//`` or ``#`` marker and surrounding whitespace."""
+    stripped = raw_text.strip()
+    match = _COMMENT_PREFIX_RE.match(stripped)
+    return match.group(1).strip() if match else stripped
+
+
+def is_region_start_comment(raw_text: str) -> bool:
+    """Return True if *raw_text* is a ``#region`` / ``// #region`` marker."""
+    return bool(_REGION_START_RE.match(strip_comment_prefix(raw_text)))
+
+
+def is_region_end_comment(raw_text: str) -> bool:
+    """Return True if *raw_text* is an ``#endregion`` / ``// #endregion`` marker."""
+    return bool(_REGION_END_RE.match(strip_comment_prefix(raw_text)))
+
+
+def is_region_boundary_comment(raw_text: str) -> bool:
+    """Return True if *raw_text* is either a region start or region end comment."""
+    body = strip_comment_prefix(raw_text)
+    return bool(_REGION_START_RE.match(body) or _REGION_END_RE.match(body))
+
+
+def is_non_reflowable_comment_body(clean_body: str) -> bool:
+    """Return True if *clean_body* (already stripped of leading // or #) is a tool/editor directive."""
+    return bool(_SPECIAL_DIRECTIVE_BODY_RE.match(clean_body))
+
+
+def parse_fmt_toggle(raw_text: str) -> Literal["off", "on"] | None:
+    """Return ``'off'``, ``'on'``, or ``None`` for a ``lark-fmt`` / ``lark-formatter`` toggle comment."""
+    match = _FMT_TOGGLE_RE.match(strip_comment_prefix(raw_text))
+    if not match:
+        return None
+    return "off" if match.group(1).lower() == "off" else "on"
+
+
+def is_fmt_toggle_comment(raw_text: str) -> bool:
+    """Return True if *raw_text* is a ``lark-fmt: off/on`` toggle comment."""
+    return parse_fmt_toggle(raw_text) is not None
+
+
+def _is_isolated_top_level_comment(raw_text: str) -> bool:
+    """Return True if *raw_text* must never merge with adjacent comments or bind to a movable node."""
+    return is_region_boundary_comment(raw_text) or is_fmt_toggle_comment(raw_text)
 
 
 @dataclass
@@ -27,6 +92,53 @@ class StandaloneCommentBlock:
     comments: list[Comment]
     line: int
     end_line: int
+    inner_gap_after: int | None = None
+    inner_gap_before: int | None = None
+
+    @property
+    def is_region_start(self) -> bool:
+        """Return True if this block represents a ``#region`` opening marker."""
+        return any(is_region_start_comment(c.text) for c in self.comments)
+
+    @property
+    def is_region_end(self) -> bool:
+        """Return True if this block represents an ``#endregion`` closing marker."""
+        return any(is_region_end_comment(c.text) for c in self.comments)
+
+    @property
+    def is_region_boundary(self) -> bool:
+        """Return True if this block is a ``#region`` or ``#endregion`` boundary."""
+        return self.is_region_start or self.is_region_end
+
+
+@dataclass(frozen=True)
+class RawSourceBlock:
+    """A contiguous 1-based line span preserved verbatim due to ``lark-fmt: off``."""
+
+    line: int
+    end_line: int
+    raw_text: str
+
+
+def compute_suppressed_ranges(
+    comments: list[Comment],
+    total_lines: int,
+) -> list[tuple[int, int]]:
+    """Compute merged 1-based inclusive ``(start_line, end_line)`` suppression intervals."""
+    intervals: list[tuple[int, int]] = []
+    off_line: int | None = None
+    for c in sorted(comments, key=lambda x: (x.line, x.column)):
+        if c.is_inline:
+            continue
+        toggle = parse_fmt_toggle(c.text)
+        if toggle == "off" and off_line is None:
+            off_line = c.line
+        elif toggle == "on" and off_line is not None:
+            intervals.append((off_line, c.end_line))
+            off_line = None
+    if off_line is not None and total_lines >= off_line:
+        intervals.append((off_line, total_lines))
+    return intervals
 
 
 @dataclass
@@ -128,6 +240,23 @@ def _node_span(node: Tree) -> tuple[int, int]:
     return start, end
 
 
+def _top_item_full_span(
+    item: Tree | StandaloneCommentBlock | RawSourceBlock,
+    comment_map: dict[int, NodeComments],
+) -> tuple[int, int]:
+    """Return ``(first_line, last_line)`` of a top-level item including attached comments."""
+    if isinstance(item, (StandaloneCommentBlock, RawSourceBlock)):
+        return item.line, item.end_line
+    start, end = _node_span(item)
+    nc = comment_map.get(id(item))
+    if nc:
+        if nc.leading:
+            start = min(start, nc.leading[0].line)
+        if nc.trailing is not None:
+            end = max(end, nc.trailing.end_line)
+    return start, end
+
+
 def _split_expansions_alternatives(exp_node: Tree) -> list[tuple[int, int, int]]:
     """Return ``[(alt_index, start_line, end_line), ...]`` for an ``expansions`` Tree."""
     groups: list[list[Tree | Token]] = [[]]
@@ -177,13 +306,14 @@ class CommentAttacher:
         self,
         tree: Tree,
         comments: list[Comment],
-    ) -> tuple[dict[int, NodeComments], list[Tree | StandaloneCommentBlock]]:
-        """Attach comments to CST nodes and emit standalone top-level blocks.
+        source_lines: list[str] | None = None,
+    ) -> tuple[dict[int, NodeComments], list[Tree | StandaloneCommentBlock | RawSourceBlock]]:
+        """Attach comments to CST nodes and emit standalone top-level and raw suppressed blocks.
 
         Returns:
             A tuple ``(comment_map, top_level_items)`` where ``comment_map`` maps
             ``id(cst_node) -> NodeComments`` and ``top_level_items`` interleaves
-            the CST ``Tree`` items with any ``StandaloneCommentBlock`` items.
+            the CST ``Tree`` items with ``StandaloneCommentBlock`` and ``RawSourceBlock`` items.
         """
         comment_map: dict[int, NodeComments] = {}
         items = [c for c in tree.children if isinstance(c, Tree)]
@@ -205,8 +335,19 @@ class CommentAttacher:
                 # Note: an inline comment outside any item span (rare) is treated as standalone.
                 top_level_standalone.append(comment)
 
-        top_level_items = self._merge_top_level_comments(items, top_level_standalone, comment_map)
-        return comment_map, top_level_items
+        merged_items: list[Tree | StandaloneCommentBlock | RawSourceBlock] = list(
+            self._merge_top_level_comments(items, top_level_standalone, comment_map)
+        )
+        if source_lines is not None:
+            merged_items = self._apply_suppressed_ranges(
+                merged_items,
+                items,
+                comment_map,
+                sorted_comments,
+                source_lines,
+            )
+        self._populate_region_inner_gaps(merged_items, comment_map)
+        return comment_map, merged_items
 
     @staticmethod
     def _find_containing_item(line: int, item_spans: list[tuple[Tree, int, int]]) -> Tree | None:
@@ -282,10 +423,16 @@ class CommentAttacher:
         if not standalone:
             return list(items)
 
-        # Group consecutive standalone comments with no blank line between them
+        # Group consecutive standalone comments with no blank line between them,
+        # keeping region boundaries and lark-fmt toggles isolated in their own 1-comment block.
         blocks: list[list[Comment]] = []
         for c in standalone:
-            if blocks and c.line == blocks[-1][-1].end_line + 1:
+            if (
+                blocks
+                and c.line == blocks[-1][-1].end_line + 1
+                and not _is_isolated_top_level_comment(c.text)
+                and not _is_isolated_top_level_comment(blocks[-1][-1].text)
+            ):
                 blocks[-1].append(c)
             else:
                 blocks.append([c])
@@ -299,8 +446,9 @@ class CommentAttacher:
                 blk = blocks[block_idx]
                 block_idx += 1
                 # If the block immediately precedes `item` with no blank line,
-                # bind it to `item` so it travels with directives if reordered.
-                if blk[-1].end_line + 1 == item_start:
+                # bind it to `item` so it travels with directives if reordered,
+                # unless it is a #region / #endregion or lark-fmt toggle marker.
+                if blk[-1].end_line + 1 == item_start and not _is_isolated_top_level_comment(blk[-1].text):
                     nc = comment_map.setdefault(id(item), NodeComments())
                     nc.leading.extend(blk)
                 else:
@@ -325,3 +473,63 @@ class CommentAttacher:
             )
 
         return result
+
+    @staticmethod
+    def _apply_suppressed_ranges(
+        top_level_items: list[Tree | StandaloneCommentBlock | RawSourceBlock],
+        cst_items: list[Tree],
+        comment_map: dict[int, NodeComments],
+        comments: list[Comment],
+        source_lines: list[str],
+    ) -> list[Tree | StandaloneCommentBlock | RawSourceBlock]:
+        """Replace top-level items falling inside ``lark-fmt: off/on`` intervals with ``RawSourceBlock``s."""
+        total_lines = len(source_lines)
+        raw_intervals = compute_suppressed_ranges(comments, total_lines)
+        if not raw_intervals:
+            return top_level_items
+
+        cst_spans = [_node_span(node) for node in cst_items]
+        effective: list[tuple[int, int]] = []
+        for raw_start, raw_end in raw_intervals:
+            eff_start, eff_end = raw_start, min(raw_end, total_lines)
+            for node_start, node_end in cst_spans:
+                if node_start < eff_start <= node_end:
+                    eff_start = node_end + 1
+                if eff_start <= node_start <= eff_end < node_end:
+                    eff_end = min(total_lines, node_end)
+            if 1 <= eff_start <= eff_end <= total_lines:
+                if effective and eff_start <= effective[-1][1] + 1:
+                    effective[-1] = (effective[-1][0], max(effective[-1][1], eff_end))
+                else:
+                    effective.append((eff_start, eff_end))
+
+        if not effective:
+            return top_level_items
+
+        rebuilt: list[Tree | StandaloneCommentBlock | RawSourceBlock] = []
+        for item in top_level_items:
+            i_start, i_end = _top_item_full_span(item, comment_map)
+            if not any(i_end >= s and i_start <= e for s, e in effective):
+                rebuilt.append(item)
+        for s, e in effective:
+            rebuilt.append(RawSourceBlock(line=s, end_line=e, raw_text="\n".join(source_lines[s - 1 : e])))
+        rebuilt.sort(key=lambda it: _top_item_full_span(it, comment_map)[0])
+        return rebuilt
+
+    @staticmethod
+    def _populate_region_inner_gaps(
+        items: list[Tree | StandaloneCommentBlock | RawSourceBlock],
+        comment_map: dict[int, NodeComments],
+    ) -> None:
+        """Record pre-reordering inner line gaps on ``#region`` and ``#endregion`` blocks."""
+        for idx, entry in enumerate(items):
+            if not isinstance(entry, StandaloneCommentBlock):
+                continue
+            if entry.is_region_start and idx + 1 < len(items):
+                next_start, _ = _top_item_full_span(items[idx + 1], comment_map)
+                if next_start > 0 and next_start >= entry.end_line:
+                    entry.inner_gap_after = max(0, next_start - entry.end_line - 1)
+            if entry.is_region_end and idx > 0:
+                _, prev_end = _top_item_full_span(items[idx - 1], comment_map)
+                if prev_end > 0 and entry.line >= prev_end:
+                    entry.inner_gap_before = max(0, entry.line - prev_end - 1)

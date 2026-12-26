@@ -569,13 +569,18 @@ When `false`, imports are emitted in their original source order.
 
 > **Note:** Relative imports (`.relative.path.SYMBOL`) are placed before all
 > absolute imports when `group_imports = true`.
+>
+> When `#region` / `#endregion` markers are present, imports are sorted and grouped
+> independently within each region-bounded section so directives never cross region boundaries.
 
 ---
 
 ## collapse_imports
 
-When `true`, multiple `%import` directives sharing the same path are merged
-into a single multi-import statement.
+When `true`, multiple `%import` and multi-import (`%import path (A, B)`) directives
+sharing the same path are merged, sorted, and deduplicated into a single statement.
+If deduplication reduces a multi-import down to a single symbol (e.g. `%import common (WS, WS)`),
+it is normalized to `%import common.WS`.
 
 Imports that carry a `-> alias` or attached comments are **never** collapsed so aliases and comment associations are preserved.
 
@@ -584,18 +589,22 @@ Imports that carry a `-> alias` or attached comments are **never** collapsed so 
 **Examples:**
 
 ```lark
-// Input
+// Input (mixing multi-import, single import, and duplicates)
+%import common (WS, NUMBER)
 %import common.CNAME
-%import common.WS
-%import common.NUMBER
+%import common (WS)
 
 // collapse_imports = false
 %import common.CNAME
-%import common.NUMBER
-%import common.WS
+%import common (WS)
+%import common (WS, NUMBER)
 
 // collapse_imports = true (default)
 %import common (CNAME, NUMBER, WS)
+
+// Single-symbol multi-import deduplication
+// Input:  %import common (WS, WS)
+// Output: %import common.WS
 
 // Aliased import stays separate even with collapse_imports = true
 %import common.CNAME -> NAME   ← kept as-is
@@ -607,8 +616,8 @@ Imports that carry a `-> alias` or attached comments are **never** collapsed so 
 ## group_ignores
 
 When `true`, all `%ignore` directives are collected and emitted at the **end**
-of the file with no blank lines between them, regardless of where they appear
-in the source.
+of the file (or at the end of their enclosing `#region ... #endregion` block)
+with no blank lines between them, regardless of where they appear in that section.
 
 When `false`, `%ignore` directives remain in their original source order.
 
@@ -659,8 +668,9 @@ start: "alpha" "beta" "gamma" "delta" \
 ## reflow_comments
 
 When `true`, consecutive standalone comment lines forming a paragraph are
-joined and wrapped to fit within `column_limit`. Visual separators (`---`, `===`) and list items (`-`, `*`,
-`1.`) are preserved as paragraph breaks.
+joined and wrapped to fit within `column_limit`. Visual separators (`---`, `===`), list items (`-`, `*`,
+`1.`), editor folding markers (`#region`, `#endregion`), and tool directives (`lark-lint:`,
+`noqa`, `-*- ... -*-`) are preserved on their own lines as paragraph breaks. Leading `#` characters inside `//` comments (such as `// #region` or `// #1`) are preserved without double-stripping.
 
 **Default:** `false`
 
@@ -672,4 +682,66 @@ joined and wrapped to fit within `column_limit`. Visual separators (`---`, `===`
 // that explains the grammar rule in great
 // detail.
 start : "a"
+```
+
+---
+
+## Editor Regions (`#region` / `#endregion`)
+
+Editor folding comments (`// #region ...` / `// #endregion` and `# region ...` / `# endregion`) act as explicit top-level boundaries:
+
+1. **Directive Confinement**: `%import` and `%ignore` grouping/collapsing operate independently inside each `#region ... #endregion` block rather than moving directives out of their region.
+2. **Inner Boundary Spacing**: Outside a region, `min_empty_lines` and `max_empty_lines_to_keep` apply normally. Immediately after `#region` and immediately before `#endregion`, `min_empty_lines` is **not** forced: adjacent inner lines remain compact, while explicit blank lines left by the author are preserved (up to `max_empty_lines_to_keep`).
+
+**Examples:**
+
+```lark
+// Compact inner boundaries are kept compact:
+start     : NUMBER WS
+
+// #region Imports
+%import common (NUMBER, WS)
+// #endregion
+
+// #region Ignores
+%ignore WS
+// #endregion
+
+tail_rule : "x"
+```
+
+```lark
+// Explicit blank lines on inner boundaries are also preserved:
+// #region Imports
+
+%import common (NUMBER, WS)
+
+// #endregion
+```
+
+---
+
+## Format Suppression (`lark-fmt: off` / `lark-fmt: on`)
+
+Top-level standalone comments matching `// lark-fmt: off` / `// lark-fmt: on` or `# lark-fmt: off` / `# lark-fmt: on` (as well as the `lark-formatter: off` / `on` alias, case-insensitive) disable formatting across the enclosed lines:
+
+1. **Verbatim Output**: Every line from `lark-fmt: off` through `lark-fmt: on` (inclusive) — or through EOF when unclosed — is emitted byte-for-byte, preserving custom alignment, `#` vs `//` comment prefixes, `%import` / `%ignore` ordering, and consecutive blank lines even when exceeding `max_empty_lines_to_keep`.
+2. **Alignment & Range Isolation**: Rules inside a suppressed block are excluded from global and grouped `:` column calculations so long suppressed rule names never push surrounding formatted rules rightward. `format_range()` and `compute_range_edit()` likewise preserve suppressed blocks untouched.
+
+**Examples:**
+
+```lark
+short : "a"
+other : "b"
+
+// lark-fmt: off
+very_long_hand_aligned_matrix_rule:   "x"   |   "y"   # keep hash comment
+
+
+
+%import units.Z
+%import common.A
+// lark-fmt: on
+
+tail  : "c"
 ```

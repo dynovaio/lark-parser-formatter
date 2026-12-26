@@ -15,8 +15,14 @@ from dataclasses import dataclass, field
 
 from lark import Token, Tree
 
-from .comments import NodeComments, StandaloneCommentBlock
+from .comments import NodeComments, RawSourceBlock, StandaloneCommentBlock
 from .config import FormatterConfig
+
+
+def _is_segment_boundary(item: object) -> bool:
+    """Return True if *item* partitions directive reordering (region marker or raw block)."""
+    return isinstance(item, RawSourceBlock) or (isinstance(item, StandaloneCommentBlock) and item.is_region_boundary)
+
 
 # ---------------------------------------------------------------------------
 # Metadata helpers
@@ -67,16 +73,33 @@ def _get_import_full_path(node: Tree) -> str:
     )
 
 
-def _get_import_symbol(node: Tree) -> str:
-    """Return the symbol name (last component) of an import node."""
+def _get_import_symbols(node: Tree) -> list[str]:
+    """Return all imported symbol names for both ``import`` and ``multi_import`` nodes."""
+    if node.data == "multi_import":
+        symbols: list[str] = []
+        for child in node.children:
+            if isinstance(child, Tree) and child.data == "name_list":
+                for item in child.children:
+                    if isinstance(item, Tree) and item.data == "name":
+                        sym = "".join(t.value for t in item.children if isinstance(t, Token))
+                        if sym:
+                            symbols.append(sym)
+        return symbols
     pt = _get_import_path_tree(node)
     if pt is None:
-        return ""
+        return []
     names = [c for c in pt.children if isinstance(c, Tree) and c.data == "name"]
     if not names:
-        return ""
+        return []
     last_name = names[-1]
-    return "".join(t.value for t in last_name.children if isinstance(t, Token))
+    sym = "".join(t.value for t in last_name.children if isinstance(t, Token))
+    return [sym] if sym else []
+
+
+def _get_import_symbol(node: Tree) -> str:
+    """Return the first imported symbol name of an ``import`` or ``multi_import`` node."""
+    symbols = _get_import_symbols(node)
+    return symbols[0] if symbols else ""
 
 
 def _has_alias(node: Tree) -> bool:
@@ -104,11 +127,16 @@ def _is_relative_path(node: Tree) -> bool:
 
 
 def _import_sort_key(node: Tree):
-    """Sort key: relative-first, then by full dotted path."""
-    full = _get_import_full_path(node)
-    symbol = _get_import_symbol(node)
+    """Sort key: relative-first, then by module path and imported symbols."""
+    path = _get_import_path(node)
+    symbols = _get_import_symbols(node)
     is_rel = _is_relative_path(node)
-    return (0 if is_rel else 1, full.lower(), symbol.lower())
+    return (
+        0 if is_rel else 1,
+        path.lower(),
+        path,
+        [(s.lower(), s) for s in symbols],
+    )
 
 
 def _has_node_comments(node: Tree, comment_map: dict[int, NodeComments] | None) -> bool:
@@ -162,7 +190,7 @@ class DirectivePlanner:
 
     def plan(
         self,
-        tree_or_items: Tree | list[Tree | StandaloneCommentBlock],
+        tree_or_items: Tree | list[Tree | StandaloneCommentBlock | RawSourceBlock],
         comment_map: dict[int, NodeComments] | None = None,
     ) -> list:
         """Return a reordered list of top-level children.
@@ -170,14 +198,41 @@ class DirectivePlanner:
         Each element is either:
         - A ``Tree`` node (rule, token, ignore, import, multi_import, …)
         - A ``StandaloneCommentBlock``
+        - A ``RawSourceBlock``
         - A ``_SyntheticMultiImport`` sentinel
         - ``None`` (blank-line placeholder between import path groups)
         """
         if isinstance(tree_or_items, Tree):
-            items: list[Tree | StandaloneCommentBlock] = [c for c in tree_or_items.children if isinstance(c, Tree)]
+            items: list[Tree | StandaloneCommentBlock | RawSourceBlock] = [
+                c for c in tree_or_items.children if isinstance(c, Tree)
+            ]
         else:
             items = list(tree_or_items)
 
+        has_boundaries = any(_is_segment_boundary(item) for item in items)
+        if not has_boundaries:
+            return self._plan_segment(items, comment_map)
+
+        result: list = []
+        segment: list[Tree | StandaloneCommentBlock | RawSourceBlock] = []
+        for item in items:
+            if _is_segment_boundary(item):
+                if segment:
+                    result.extend(self._plan_segment(segment, comment_map))
+                    segment = []
+                result.append(item)
+            else:
+                segment.append(item)
+        if segment:
+            result.extend(self._plan_segment(segment, comment_map))
+        return result
+
+    def _plan_segment(
+        self,
+        items: list[Tree | StandaloneCommentBlock | RawSourceBlock],
+        comment_map: dict[int, NodeComments] | None = None,
+    ) -> list:
+        """Reorder directives within a single region-bounded segment."""
         import_nodes: list[Tree] = []
         ignore_nodes: list[Tree] = []
         other_nodes: list = []
@@ -268,14 +323,25 @@ class DirectivePlanner:
                 result.append(None)
             prev_path = path
 
+            if not path.lstrip("."):
+                result.extend(nodes_in_group)
+                continue
+
             collapsible = [n for n in nodes_in_group if not _has_alias(n) and not _has_node_comments(n, comment_map)]
             non_collapsible = [n for n in nodes_in_group if _has_alias(n) or _has_node_comments(n, comment_map)]
 
-            if len(collapsible) >= 2:
-                symbols = sorted(_get_import_symbol(n) for n in collapsible)
-                result.append(_SyntheticMultiImport(path=path, symbols=symbols))
-            else:
-                result.extend(collapsible)
+            if collapsible:
+                merged_symbols = sorted(
+                    {sym for n in collapsible for sym in _get_import_symbols(n)},
+                    key=lambda s: (s.lower(), s),
+                )
+                if len(merged_symbols) >= 2:
+                    result.append(_SyntheticMultiImport(path=path, symbols=merged_symbols))
+                elif len(merged_symbols) == 1:
+                    if len(collapsible) == 1 and collapsible[0].data == "import":
+                        result.extend(collapsible)
+                    else:
+                        result.append(_SyntheticMultiImport(path=path, symbols=merged_symbols))
 
             result.extend(sorted(non_collapsible, key=_import_sort_key))
 

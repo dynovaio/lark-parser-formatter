@@ -139,11 +139,27 @@ All options below can be set in any of the three supported TOML sources.
 | Option | Type | Default | Description |
 |---|---|---|---|
 | `comment_style` | `string` | `"//"` | Output style for formatted comments: `"//"` (C-style) or `"#"` (Python-style). Both styles are always accepted on input. |
-| `reflow_comments` | `bool` | `false` | Reflow and wrap consecutive standalone comment paragraph lines to fit within `column_limit`. |
+| `reflow_comments` | `bool` | `false` | Reflow and wrap consecutive standalone comment paragraph lines to fit within `column_limit` (excluding `#region`/`#endregion` markers and tool directives). |
 | `lift_inline_comments` | `bool` | `true` | Promote trailing inline comments to a leading comment line above the rule, alternative, or directive. |
-| `group_imports` | `bool` | `true` | Sort `%import` directives alphabetically and group by import path (relative imports first). |
-| `collapse_imports` | `bool` | `true` | Merge comment-free, non-aliased `%import` directives sharing the same path into `%import path (A, B)`. |
-| `group_ignores` | `bool` | `true` | Collect `%ignore` directives at the end of the file with no blank lines between them. |
+| `group_imports` | `bool` | `true` | Sort `%import` directives alphabetically and group by import path (relative imports first) within each top-level section or `#region` block. |
+| `collapse_imports` | `bool` | `true` | Merge and deduplicate comment-free, non-aliased `%import` and multi-import directives sharing the same path into `%import path (A, B)`. |
+| `group_ignores` | `bool` | `true` | Collect `%ignore` directives at the end of the file (or enclosing `#region` block) with no blank lines between them. |
+
+##### Editor Regions (`#region` / `#endregion`)
+
+Editor folding markers (`// #region ...` / `// #endregion`, `# region ...` / `# endregion`) are treated as explicit section boundaries:
+
+- **Scoped Directive Grouping**: `%import` and `%ignore` directives inside a `#region ... #endregion` block are sorted, grouped, and collapsed strictly within that region without escaping across its boundaries.
+- **Inner Boundary Spacing Preservation**: Outer edges around a region follow `min_empty_lines` / `max_empty_lines_to_keep`, while the inner edges immediately after `#region` and before `#endregion` preserve author intent (staying compact when written adjacent, or keeping up to `max_empty_lines_to_keep` blank lines when explicitly spaced).
+- **Reflow Protection**: Region markers and tool directives (`lark-lint:`, `lark-fmt:`, `noqa`, `-*- ... -*-`) are never merged with neighboring prose paragraphs when `reflow_comments = true`, and leading `#` characters inside `// #...` comments are preserved intact.
+
+##### Format Suppression (`lark-fmt: off` / `lark-fmt: on`)
+
+Wrap any section of a valid grammar in `// lark-fmt: off` ... `// lark-fmt: on` (or `# lark-fmt: off` ... `# lark-fmt: on`; the `lark-formatter:` alias is also accepted, case-insensitively) to preserve that span byte-for-byte:
+
+- **Verbatim Preservation**: Original spacing, indentation, `#` vs `//` comment prefixes, directive ordering, and multiple consecutive blank lines (even above `max_empty_lines_to_keep`) are left untouched.
+- **Unclosed Blocks**: An unclosed `lark-fmt: off` suppresses formatting from that line through the end of the file.
+- **Alignment & Range Isolation**: Rules inside a suppressed block do not inflate the `:` alignment column of surrounding formatted rules, and `format_range()` / `compute_range_edit()` leave suppressed spans intact.
 
 ---
 
@@ -178,14 +194,16 @@ allow_short_rules_on_a_single_line  = false
 allow_short_blocks_on_a_single_line = false
 ```
 
-## 🛠️ Programmatic API
+## 🛠️ Programmatic & LSP Integration API
 
-You can also use the formatter programmatically (including range formatting and workspace config discovery for language servers):
+You can use the formatter programmatically for full documents, line ranges, and isolated grammar fragments (such as LSP hover cards, quick fixes, and refactorings):
 
 ```python
 from lark_parser_formatter import (
     FormatterConfig,
     FormatterSyntaxError,
+    compute_range_edit,
+    format_fragment,
     format_range,
     format_text,
 )
@@ -200,8 +218,21 @@ TERMINAL: "A".."Z"
 
 config = FormatterConfig.discover().with_lsp_options(tab_size=4, insert_spaces=True)
 
+# 1. Full-document formatting
 formatted_grammar = format_text(grammar, config=config)
-print(formatted_grammar)
+
+# 2. Line-range formatting (1-based inclusive line numbers)
+partial_grammar = format_range(grammar, start_line=3, end_line=4, config=config)
+range_edit = compute_range_edit(grammar, start_line=3, end_line=4, config=config)
+
+# 3. Isolated snippet formatting (aligned optionally to an existing file's ':' column)
+snippet = format_fragment(
+    'extracted_rule: "x"\n| "y"',
+    config=config,
+    colon_column=20,
+    preserve_directive_order=True,
+    trailing_newline=False,
+)
 ```
 
 ## 🚀 Development
