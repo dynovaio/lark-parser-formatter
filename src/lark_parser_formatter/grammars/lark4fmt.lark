@@ -2,7 +2,7 @@
 // Aligned with lark.load_grammar (including %extend, %override, %declare,
 // rule modifiers, template parameters, and LF/CRLF backslash continuations).
 // Intentional superset: accepts token_params and unified RULE modifiers
-// (see docs/implementation.md for design rationale).
+// so valid Lark grammars and uniform definition headers always parse cleanly.
 
 start : (_item? _NL)* _item?
 
