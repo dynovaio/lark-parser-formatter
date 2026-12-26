@@ -405,3 +405,44 @@ class TestReflowCommentsAndLineWrapping:
         src = 'start: "alpha" "beta" "gamma" "delta" "epsilon" "zeta" "eta" "theta"\n'
         formatted = format_text(src, FormatterConfig(column_limit=40))
         assert "\\" not in formatted
+
+    def test_double_slash_hash_prefix_not_double_stripped(self):
+        src = '// #region Lexical\n// #1 priority token explanation\nTOK: "x"\n// #endregion\n'
+        out_no_reflow = format_text(src, FormatterConfig(reflow_comments=False))
+        assert "// #region Lexical\n" in out_no_reflow
+        assert "// #1 priority token explanation\n" in out_no_reflow
+        assert "// #endregion\n" in out_no_reflow
+        assert format_text(out_no_reflow, FormatterConfig(reflow_comments=False)) == out_no_reflow
+
+        out_reflow = format_text(src, FormatterConfig(reflow_comments=True, column_limit=80))
+        assert "// #region Lexical\n" in out_reflow
+        assert "// #1 priority token explanation\n" in out_reflow
+        assert "// #endregion\n" in out_reflow
+        assert format_text(out_reflow, FormatterConfig(reflow_comments=True, column_limit=80)) == out_reflow
+
+    def test_reflow_comments_does_not_merge_regions_or_magic_directives(self):
+        src = (
+            "// -*- mode: lark -*-\n"
+            "// Introductory paragraph before directive.\n"
+            "// lark-lint: parser=lalr\n"
+            "// Paragraph right after lint directive that continues on the\n"
+            "// very next comment line.\n"
+            "// #region Rules\n"
+            "// noqa: E501\n"
+            "// lark-fmt: off\n"
+            "// Rule explanation before start.\n"
+            'start: "a"\n'
+            "// #endregion\n"
+            "// Trailing prose after endregion.\n"
+        )
+        cfg_reflow = FormatterConfig(reflow_comments=True, column_limit=80)
+        formatted = format_text(src, cfg_reflow)
+        lines = formatted.splitlines()
+        assert "// -*- mode: lark -*-" in lines
+        assert "// lark-lint: parser=lalr" in lines
+        assert "// #region Rules" in lines
+        assert "// noqa: E501" in lines
+        assert "// lark-fmt: off" in lines
+        assert "// #endregion" in lines
+        assert "// Paragraph right after lint directive that continues on the very next comment" in lines
+        assert format_text(formatted, cfg_reflow) == formatted
