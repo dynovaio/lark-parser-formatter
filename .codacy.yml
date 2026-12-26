@@ -1,0 +1,8 @@
+---
+exclude_paths:
+  - "uv.lock"
+  - "CHANGELOG.md"
+  - "requirements.txt"
+  - "requirements.dev.txt"
+  - "notebooks/**"
+  - "tests/grammars/**"
