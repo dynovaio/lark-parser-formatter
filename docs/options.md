@@ -718,3 +718,30 @@ tail_rule : "x"
 
 // #endregion
 ```
+
+---
+
+## Format Suppression (`lark-fmt: off` / `lark-fmt: on`)
+
+Top-level standalone comments matching `// lark-fmt: off` / `// lark-fmt: on` or `# lark-fmt: off` / `# lark-fmt: on` (as well as the `lark-formatter: off` / `on` alias, case-insensitive) disable formatting across the enclosed lines:
+
+1. **Verbatim Output**: Every line from `lark-fmt: off` through `lark-fmt: on` (inclusive) — or through EOF when unclosed — is emitted byte-for-byte, preserving custom alignment, `#` vs `//` comment prefixes, `%import` / `%ignore` ordering, and consecutive blank lines even when exceeding `max_empty_lines_to_keep`.
+2. **Alignment & Range Isolation**: Rules inside a suppressed block are excluded from global and grouped `:` column calculations so long suppressed rule names never push surrounding formatted rules rightward. `format_range()` and `compute_range_edit()` likewise preserve suppressed blocks untouched.
+
+**Examples:**
+
+```lark
+short : "a"
+other : "b"
+
+// lark-fmt: off
+very_long_hand_aligned_matrix_rule:   "x"   |   "y"   # keep hash comment
+
+
+
+%import units.Z
+%import common.A
+// lark-fmt: on
+
+tail  : "c"
+```
