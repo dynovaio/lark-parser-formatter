@@ -46,11 +46,16 @@ lift_inline_comments            = false
 | Align continuation pipes with colon | `align_pipes_with_colon` |
 | Align colons independently per group | `grouped_alignments` |
 | Control comment prefix (`//` vs `#`) | `comment_style` |
+| Reflow standalone comment paragraphs | `reflow_comments` |
 | Align trailing comments vertically | `align_trailing_comments` |
 | Move inline comments to leading block comments | `lift_inline_comments` |
-| Sort and group `%import` directives | `group_imports` |
-| Merge same-path `%import` lines | `collapse_imports` |
-| Move `%ignore` directives to end of file | `group_ignores` |
+| Sort and group `%import` directives (per section / `#region`) | `group_imports` |
+| Merge and deduplicate same-path `%import` lines | `collapse_imports` |
+| Collect `%ignore` directives at end of file (or `#region`) | `group_ignores` |
+
+## Editor Regions (`#region` / `#endregion`)
+
+Folding markers (`// #region ...` / `// #endregion` and `# region ...` / `# endregion`) act as section boundaries: `%import` and `%ignore` directives stay confined within their enclosing region, inner boundary spacing (compact vs. explicitly spaced) is preserved, and `reflow_comments` never merges region markers or tool directives (`lark-lint:`, `noqa`, `-*- ... -*-`) with adjacent comment prose.
 
 ## Docs
 

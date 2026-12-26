@@ -19,6 +19,7 @@ from lark_parser_formatter.directives import (
     _get_import_full_path,
     _get_import_path,
     _get_import_symbol,
+    _get_import_symbols,
     _has_alias,
     _is_relative_path,
 )
@@ -135,6 +136,11 @@ class TestHelperFunctions:
     def test_get_import_symbol_no_names(self):
         """_get_import_symbol returns '' when no import_path child."""
         assert _get_import_symbol(Tree("import", [])) == ""  # type: ignore[arg-type]
+
+    def test_get_import_symbols_multi_import(self):
+        node = _parse_import_tree("%import common (WS, NUMBER, CNAME)")
+        assert _get_import_symbols(node) == ["WS", "NUMBER", "CNAME"]
+        assert _get_import_symbol(node) == "WS"
 
 
 # ---------------------------------------------------------------------------
@@ -314,3 +320,120 @@ start: CNAME INT WS_INLINE
         formatted = format_text(grammar, cfg(group_imports=True, collapse_imports=True))
         expected = "%import common (INT, WS_INLINE)\n%import common.CNAME -> NAME"
         assert expected in formatted
+
+
+# ---------------------------------------------------------------------------
+# Multi-import collapse & #region boundary tests (Block A)
+# ---------------------------------------------------------------------------
+
+
+class TestMultiImportCollapseAndRegions:
+    def test_collapse_existing_multi_import_with_single_import(self):
+        grammar = """
+start: WS NUMBER CNAME
+%import common (WS, NUMBER)
+%import common.CNAME
+"""
+        formatted = format_text(grammar, cfg(group_imports=True, collapse_imports=True))
+        assert "%import common (CNAME, NUMBER, WS)\n" in formatted
+        assert format_text(formatted, cfg(group_imports=True, collapse_imports=True)) == formatted
+
+    def test_collapse_two_multi_imports_and_deduplicate(self):
+        grammar = """
+start: CNAME DIGIT NUMBER WS
+%import common (WS, NUMBER)
+%import common (NUMBER, CNAME, DIGIT)
+"""
+        formatted = format_text(grammar, cfg(group_imports=True, collapse_imports=True))
+        assert "%import common (CNAME, DIGIT, NUMBER, WS)\n" in formatted
+        assert formatted.count("%import") == 1
+        assert format_text(formatted, cfg(group_imports=True, collapse_imports=True)) == formatted
+
+    def test_single_multi_import_sorted_and_deduplicated(self):
+        grammar_two = "start: CNAME WS\n%import common (WS, CNAME, WS)\n"
+        formatted_two = format_text(grammar_two, cfg(group_imports=True, collapse_imports=True))
+        assert "%import common (CNAME, WS)\n" in formatted_two
+        assert format_text(formatted_two) == formatted_two
+
+        grammar_one = "start: WS\n%import common (WS, WS)\n"
+        formatted_one = format_text(grammar_one, cfg(group_imports=True, collapse_imports=True))
+        assert "%import common.WS\n" in formatted_one
+        assert "(" not in formatted_one
+        assert format_text(formatted_one) == formatted_one
+
+    def test_relative_bare_dot_imports_not_collapsed_into_invalid_syntax(self):
+        grammar = "start: A B\n%import .B\n%import .A\n"
+        formatted = format_text(grammar, cfg(group_imports=True, collapse_imports=True))
+        assert "%import .A\n%import .B\n" in formatted
+        assert format_text(formatted) == formatted
+
+    def test_region_boundaries_preserve_import_and_ignore_enclosure(self):
+        grammar = """
+start: NUMBER WS
+
+// #region Imports
+%import common.WS
+%import common.NUMBER
+// #endregion
+
+// #region Ignores
+%ignore WS
+// #endregion
+
+tail_rule: "x"
+"""
+        formatted = format_text(grammar)
+        expected = (
+            "start     : NUMBER WS\n"
+            "\n"
+            "// #region Imports\n"
+            "%import common (NUMBER, WS)\n"
+            "// #endregion\n"
+            "\n"
+            "// #region Ignores\n"
+            "%ignore WS\n"
+            "// #endregion\n"
+            "\n"
+            'tail_rule : "x"\n'
+        )
+        assert formatted == expected
+        assert format_text(formatted) == formatted
+
+    def test_region_boundaries_preserve_explicit_inner_blank_lines(self):
+        grammar = """
+// #region Parser Rules
+
+start: expr
+expr: NUMBER
+
+// #endregion
+
+// #region Imports
+
+
+
+%import common.WS
+%import common.NUMBER
+
+
+
+// #endregion
+"""
+        formatted = format_text(grammar)
+        expected = (
+            "// #region Parser Rules\n"
+            "\n"
+            "start : expr\n"
+            "\n"
+            "expr  : NUMBER\n"
+            "\n"
+            "// #endregion\n"
+            "\n"
+            "// #region Imports\n"
+            "\n"
+            "%import common (NUMBER, WS)\n"
+            "\n"
+            "// #endregion\n"
+        )
+        assert formatted == expected
+        assert format_text(formatted) == formatted

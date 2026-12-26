@@ -56,7 +56,11 @@ Dataclass of all 20 options with Python defaults, plus `valid_keys()`,
 
 Collects comments from the lexer callback with normalized coordinates (`real_line = token.end_line`,
 `is_inline`, `blank_lines_before`) and attaches them directly to CST nodes (`NodeComments` /
-`AltComments`) or top-level `StandaloneCommentBlock`s before directive reordering.
+`AltComments`) or top-level `StandaloneCommentBlock`s before directive reordering:
+
+- `strip_comment_prefix()` strips at most one leading `//` or `#` marker so bodies starting with `#` (e.g. `// #region`, `// #1`) are never double-stripped.
+- `is_region_boundary_comment()` isolates `#region` and `#endregion` lines into dedicated 1-comment `StandaloneCommentBlock`s (`is_region_start`, `is_region_end`, `is_region_boundary`) that never bind to movable directives, recording `inner_gap_after` / `inner_gap_before` from the pre-reordering source spans.
+- `is_non_reflowable_comment_body()` identifies region markers and tool directives (`lark-lint:`, `noqa`, `-*- ... -*-`) so `reflow_comments` never merges them into neighboring prose paragraphs.
 
 ### `alignment.py` — `AlignmentManager`
 
@@ -69,12 +73,14 @@ Computes colon column positions.
 
 ### `directives.py` — `DirectivePlanner`
 
-Reorders top-level grammar children:
+Reorders top-level grammar children within each `#region` / `#endregion`-bounded segment (`_plan_segment()`):
 
-- Sorts `%import` nodes alphabetically with relative paths first
+- Partitions top-level items at `StandaloneCommentBlock.is_region_boundary` markers so `%import` and `%ignore` directives stay confined inside their enclosing `#region ... #endregion` block
+- Extracts all imported symbol names across both `import` and `multi_import` nodes via `_get_import_symbols()`
+- Sorts `%import` nodes alphabetically by module path and symbol list with relative paths first
 - Inserts `None` sentinels between path-groups
-- Gathers `%ignore` at the end (when `group_ignores=True`)
-- Optionally collapses same-path imports into `_SyntheticMultiImport`
+- Gathers `%ignore` at the end of each segment (when `group_ignores=True`)
+- Optionally merges and deduplicates same-path `import` and `multi_import` nodes into `_SyntheticMultiImport` (normalizing single-symbol deduplicated multi-imports back to `%import path.SYMBOL`)
 
 ### `visitor.py` — `LarkFormatterVisitor`
 
@@ -83,12 +89,13 @@ Core formatter. Methods for each grammar node type.
 Key entry points:
 
 - `format(tree)` — builds alignment map, runs planner, calls `_visit_ordered`
-- `_visit_ordered(children)` — iterates ordered children, handles blank lines
+- `_visit_ordered(children)` — iterates ordered children, handles blank lines (using `_emit_optional_gap_newlines()` on inner `#region` / `#endregion` boundaries to preserve compact vs. spaced author intent without forcing `min_empty_lines`)
 - `_format_definition(tree)` — formats a `rule` or `token` node
 - `expansions(tree)` — formats the alternatives of a rule
 - `expansion(tree)` — formats a single alternative
-- `multi_import(tree)` / `__default__` for `import` — formats `%import`
+- `multi_import(tree)` / `_format_synthetic_multi_import()` / `__default__` for `import` — formats `%import`
 - `ignore(tree)` — formats `%ignore`
+- `_emit_leading_comments()` — strips comment prefixes once (`strip_comment_prefix`) and renders via `_emit_clean_comment_body()`, breaking paragraphs on region/tool directives when `reflow_comments=True`
 
 ---
 
@@ -302,19 +309,24 @@ called BEFORE writing (emits comment as a leading block comment).
 
 ### `group_imports`
 
-**Implemented in:** `directives.py → DirectivePlanner._order_imports()`
+**Implemented in:** `directives.py → DirectivePlanner.plan()`, `_plan_segment()`, `_order_imports()`
 
-Imports sorted by `_import_sort_key()`. `_insert_group_separators()` inserts
-`None` sentinels between different path groups.
+Top-level items are partitioned at `#region` / `#endregion` boundaries. Within each segment, imports are sorted by `_import_sort_key()`. `_insert_group_separators()` inserts `None` sentinels between different path groups.
 
 ### `collapse_imports`
 
-**Implemented in:** `directives.py → DirectivePlanner._collapse()`
+**Implemented in:** `directives.py → DirectivePlanner._collapse()`, `visitor.py → _format_synthetic_multi_import()`
 
-Same-path non-aliased imports merged into `_SyntheticMultiImport` nodes.
+Same-path non-aliased, comment-free `import` and `multi_import` nodes have all their symbols extracted via `_get_import_symbols()`, deduplicated, sorted case-insensitively with deterministic tie-breaking, and emitted via `_SyntheticMultiImport` (rendering `%import path (A, B, ...)` for 2+ symbols or `%import path.A` when deduplicated down to 1 symbol).
 
 ### `group_ignores`
 
-**Implemented in:** `directives.py → DirectivePlanner.plan()`
+**Implemented in:** `directives.py → DirectivePlanner._plan_segment()`
 
-All `ignore` Tree nodes separated from `other_nodes` and appended at end.
+All `ignore` Tree nodes within each region-bounded segment are separated from `other_nodes` and appended at the end of that segment.
+
+### `reflow_comments`
+
+**Implemented in:** `visitor.py → _emit_leading_comments()`, `comments.py → strip_comment_prefix()`, `is_non_reflowable_comment_body()`
+
+Comment prefixes are stripped once before paragraph assembly and re-rendered via `_emit_clean_comment_body()`. Separators, lists, `#region` / `#endregion` markers, and magic/tool directives flush the active paragraph and emit on standalone lines.

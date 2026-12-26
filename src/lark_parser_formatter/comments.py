@@ -2,9 +2,51 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 from lark import Token, Tree
+
+_COMMENT_PREFIX_RE = re.compile(r"^(?://|#)\s?(.*)$")
+_REGION_START_RE = re.compile(r"^#?region(?:\b|$)", re.IGNORECASE)
+_REGION_END_RE = re.compile(r"^#?endregion(?:\b|$)", re.IGNORECASE)
+_SPECIAL_DIRECTIVE_BODY_RE = re.compile(
+    r"^(?:"
+    r"#?(?:region|endregion)(?:\b|$)"
+    r"|lark-(?:fmt|formatter|lint|parser)\s*:"
+    r"|noqa(?:\b|:)"
+    r"|-\*-.*-\*-$"
+    r")",
+    re.IGNORECASE,
+)
+
+
+def strip_comment_prefix(raw_text: str) -> str:
+    """Strip at most ONE leading ``//`` or ``#`` marker and surrounding whitespace."""
+    stripped = raw_text.strip()
+    match = _COMMENT_PREFIX_RE.match(stripped)
+    return match.group(1).strip() if match else stripped
+
+
+def is_region_start_comment(raw_text: str) -> bool:
+    """Return True if *raw_text* is a ``#region`` / ``// #region`` marker."""
+    return bool(_REGION_START_RE.match(strip_comment_prefix(raw_text)))
+
+
+def is_region_end_comment(raw_text: str) -> bool:
+    """Return True if *raw_text* is an ``#endregion`` / ``// #endregion`` marker."""
+    return bool(_REGION_END_RE.match(strip_comment_prefix(raw_text)))
+
+
+def is_region_boundary_comment(raw_text: str) -> bool:
+    """Return True if *raw_text* is either a region start or region end comment."""
+    body = strip_comment_prefix(raw_text)
+    return bool(_REGION_START_RE.match(body) or _REGION_END_RE.match(body))
+
+
+def is_non_reflowable_comment_body(clean_body: str) -> bool:
+    """Return True if *clean_body* (already stripped of leading // or #) is a tool/editor directive."""
+    return bool(_SPECIAL_DIRECTIVE_BODY_RE.match(clean_body))
 
 
 @dataclass
@@ -27,6 +69,23 @@ class StandaloneCommentBlock:
     comments: list[Comment]
     line: int
     end_line: int
+    inner_gap_after: int | None = None
+    inner_gap_before: int | None = None
+
+    @property
+    def is_region_start(self) -> bool:
+        """Return True if this block represents a ``#region`` opening marker."""
+        return any(is_region_start_comment(c.text) for c in self.comments)
+
+    @property
+    def is_region_end(self) -> bool:
+        """Return True if this block represents an ``#endregion`` closing marker."""
+        return any(is_region_end_comment(c.text) for c in self.comments)
+
+    @property
+    def is_region_boundary(self) -> bool:
+        """Return True if this block is a ``#region`` or ``#endregion`` boundary."""
+        return self.is_region_start or self.is_region_end
 
 
 @dataclass
@@ -125,6 +184,23 @@ def _node_span(node: Tree) -> tuple[int, int]:
     """Return ``(start_line, end_line)`` for a CST node."""
     start = getattr(node.meta, "line", 0) or 0
     end = getattr(node.meta, "end_line", start) or start
+    return start, end
+
+
+def _top_item_full_span(
+    item: Tree | StandaloneCommentBlock,
+    comment_map: dict[int, NodeComments],
+) -> tuple[int, int]:
+    """Return ``(first_line, last_line)`` of a top-level item including attached comments."""
+    if isinstance(item, StandaloneCommentBlock):
+        return item.line, item.end_line
+    start, end = _node_span(item)
+    nc = comment_map.get(id(item))
+    if nc:
+        if nc.leading:
+            start = min(start, nc.leading[0].line)
+        if nc.trailing is not None:
+            end = max(end, nc.trailing.end_line)
     return start, end
 
 
@@ -282,10 +358,16 @@ class CommentAttacher:
         if not standalone:
             return list(items)
 
-        # Group consecutive standalone comments with no blank line between them
+        # Group consecutive standalone comments with no blank line between them,
+        # keeping region boundary markers isolated in their own 1-comment block.
         blocks: list[list[Comment]] = []
         for c in standalone:
-            if blocks and c.line == blocks[-1][-1].end_line + 1:
+            if (
+                blocks
+                and c.line == blocks[-1][-1].end_line + 1
+                and not is_region_boundary_comment(c.text)
+                and not is_region_boundary_comment(blocks[-1][-1].text)
+            ):
                 blocks[-1].append(c)
             else:
                 blocks.append([c])
@@ -299,8 +381,9 @@ class CommentAttacher:
                 blk = blocks[block_idx]
                 block_idx += 1
                 # If the block immediately precedes `item` with no blank line,
-                # bind it to `item` so it travels with directives if reordered.
-                if blk[-1].end_line + 1 == item_start:
+                # bind it to `item` so it travels with directives if reordered,
+                # unless it is a #region / #endregion boundary marker.
+                if blk[-1].end_line + 1 == item_start and not is_region_boundary_comment(blk[-1].text):
                     nc = comment_map.setdefault(id(item), NodeComments())
                     nc.leading.extend(blk)
                 else:
@@ -323,5 +406,17 @@ class CommentAttacher:
                     end_line=blk[-1].end_line,
                 )
             )
+
+        for idx, entry in enumerate(result):
+            if not isinstance(entry, StandaloneCommentBlock):
+                continue
+            if entry.is_region_start and idx + 1 < len(result):
+                next_start, _ = _top_item_full_span(result[idx + 1], comment_map)
+                if next_start > 0 and next_start >= entry.end_line:
+                    entry.inner_gap_after = max(0, next_start - entry.end_line - 1)
+            if entry.is_region_end and idx > 0:
+                _, prev_end = _top_item_full_span(result[idx - 1], comment_map)
+                if prev_end > 0 and entry.line >= prev_end:
+                    entry.inner_gap_before = max(0, entry.line - prev_end - 1)
 
         return result

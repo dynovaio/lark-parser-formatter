@@ -9,7 +9,15 @@ from lark import Token, Tree
 from lark.visitors import Interpreter
 
 from .alignment import AlignmentManager, format_definition_header
-from .comments import Comment, CommentAttacher, CommentStash, NodeComments, StandaloneCommentBlock
+from .comments import (
+    Comment,
+    CommentAttacher,
+    CommentStash,
+    NodeComments,
+    StandaloneCommentBlock,
+    is_non_reflowable_comment_body,
+    strip_comment_prefix,
+)
 from .config import FormatterConfig
 from .directives import DirectivePlanner, _get_import_path, _SyntheticMultiImport
 
@@ -92,6 +100,7 @@ class LarkFormatterVisitor(Interpreter):
         """Visit a pre-ordered list of nodes/sentinels."""
         prev_end_line: int = 0
         prev_group_id: int | None = None
+        pending_inner_region_gap: int | None = None
 
         for child in children:
             if child is None:
@@ -100,10 +109,16 @@ class LarkFormatterVisitor(Interpreter):
                 self._last_was_declare = False
                 prev_end_line = 0
                 prev_group_id = None
+                pending_inner_region_gap = None
                 continue
 
             if isinstance(child, _SyntheticMultiImport):
+                if pending_inner_region_gap is not None:
+                    self._emit_optional_gap_newlines(pending_inner_region_gap)
+                    self._skip_enforce = True
+                    pending_inner_region_gap = None
                 self._format_synthetic_multi_import(child)
+                self._skip_enforce = False
                 self._last_import_path = child.path
                 prev_end_line = 0
                 prev_group_id = None
@@ -113,17 +128,27 @@ class LarkFormatterVisitor(Interpreter):
                 self._last_was_ignore = False
                 self._last_was_declare = False
                 self._last_import_path = None
-                if prev_end_line and child.line > prev_end_line:
+                if child.is_region_end and child.inner_gap_before is not None:
+                    self._emit_optional_gap_newlines(child.inner_gap_before)
+                elif pending_inner_region_gap is not None:
+                    self._emit_optional_gap_newlines(pending_inner_region_gap)
+                elif prev_end_line and child.line > prev_end_line:
                     self._emit_gap_newlines(child.line - prev_end_line - 1)
                 else:
                     self._enforce_min_empty_lines()
                 self._emit_leading_comments(child.comments)
                 prev_end_line = child.end_line
                 prev_group_id = None
+                pending_inner_region_gap = child.inner_gap_after if child.is_region_start else None
                 continue
 
             if isinstance(child, Tree):
-                if child.data in ("rule", "token"):
+                if pending_inner_region_gap is not None:
+                    self._emit_optional_gap_newlines(pending_inner_region_gap)
+                    self._skip_enforce = True
+                    pending_inner_region_gap = None
+                    prev_group_id = self.group_ids.get(id(child)) if child.data in ("rule", "token") else None
+                elif child.data in ("rule", "token"):
                     cur_gid = self.group_ids.get(id(child))
                     same_group = (
                         self.config.grouped_alignments
@@ -144,7 +169,20 @@ class LarkFormatterVisitor(Interpreter):
                     prev_group_id = None
 
                 self.visit(child)
+                self._skip_enforce = False
                 prev_end_line = getattr(child.meta, "end_line", 0)
+
+    def _emit_optional_gap_newlines(self, source_gap: int) -> None:
+        """Emit up to *source_gap* blank lines (capped by ``max_empty_lines_to_keep``) without forcing ``min_empty_lines``."""
+        if not self.output or self.is_dry_run:
+            return
+        max_gap = getattr(self.config, "max_empty_lines_to_keep", 1)
+        desired = min(max(0, source_gap), max_gap) if max_gap >= 0 else 0
+        tail = "".join(self.output[-5:])
+        current_nl = len(tail) - len(tail.rstrip("\n"))
+        to_add = max(0, desired + 1 - current_nl)
+        if to_add:
+            self.write("\n" * to_add)
 
     def _emit_gap_newlines(self, source_gap: int) -> None:
         max_gap = getattr(self.config, "max_empty_lines_to_keep", 1)
@@ -256,16 +294,16 @@ class LarkFormatterVisitor(Interpreter):
     # Comment helpers
     # ------------------------------------------------------------------
 
-    def _format_comment_str(self, text: str) -> str:
-        text = text.strip()
-        if text.startswith("//"):
-            clean = text[2:].strip()
-        elif text.startswith("#"):
-            clean = text[1:].strip()
-        else:
-            clean = text
+    def _render_clean_comment_str(self, clean_body: str) -> str:
         style = getattr(self.config, "comment_style", "//")
-        return f"{style} {clean}" if clean else style
+        return f"{style} {clean_body}" if clean_body else style
+
+    def _emit_clean_comment_body(self, clean_body: str) -> None:
+        self.write_indent()
+        self.write(self._render_clean_comment_str(clean_body) + "\n")
+
+    def _format_comment_str(self, text: str) -> str:
+        return self._render_clean_comment_str(strip_comment_prefix(text))
 
     def _emit_comment_text(self, text: str) -> None:
         """Normalise and emit a comment line (with indentation)."""
@@ -299,21 +337,14 @@ class LarkFormatterVisitor(Interpreter):
                 break_on_hyphens=False,
             )
             for line in wrapped:
-                self._emit_comment_text(line)
+                self._emit_clean_comment_body(line)
             paragraph.clear()
 
         for c in comments:
-            raw = c.text.strip()
-            if raw.startswith("//"):
-                clean = raw[2:].strip()
-            elif raw.startswith("#"):
-                clean = raw[1:].strip()
-            else:
-                clean = raw
-
-            if not clean or _REFLOW_BREAK_RE.match(clean):
+            clean = strip_comment_prefix(c.text)
+            if not clean or _REFLOW_BREAK_RE.match(clean) or is_non_reflowable_comment_body(clean):
                 flush_paragraph()
-                self._emit_comment_text(clean)
+                self._emit_clean_comment_body(clean)
             else:
                 paragraph.append(clean)
 
@@ -887,15 +918,18 @@ class LarkFormatterVisitor(Interpreter):
                 self.visit(child)
 
     def _format_synthetic_multi_import(self, node: _SyntheticMultiImport) -> None:
-        """Emit a collapsed ``%import path (A, B, ...)`` line."""
+        """Emit a collapsed ``%import path (A, B, ...)`` or deduplicated ``%import path.A`` line."""
         self._last_was_ignore = False
         self._last_was_declare = False
         same_path = getattr(self.config, "group_imports", True) and self._last_import_path == node.path
         if not same_path:
             self._enforce_min_empty_lines()
         self._last_import_path = node.path
-        symbols = ", ".join(node.symbols)
-        self.write(f"%import {node.path} ({symbols})\n")
+        if len(node.symbols) == 1:
+            self.write(f"%import {node.path}.{node.symbols[0]}\n")
+        else:
+            symbols = ", ".join(node.symbols)
+            self.write(f"%import {node.path} ({symbols})\n")
 
     # ------------------------------------------------------------------
     # Fallback / default
