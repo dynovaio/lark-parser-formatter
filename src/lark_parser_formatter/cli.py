@@ -11,6 +11,80 @@ from .config import FormatterConfig
 from .exceptions import FormatterError
 
 
+def _validate_input_files(files: tuple[Path, ...], inplace: bool) -> None:
+    """Validate CLI path arguments and reject incompatible stdin options."""
+    if any(str(f) == "-" for f in files) and inplace:
+        click.echo("Error: Cannot use --inplace with stdin ('-').", err=True)
+        sys.exit(1)
+
+    for file in files:
+        if str(file) == "-":
+            continue
+        if not file.exists():
+            click.echo(f"Error: Path '{file}' does not exist.", err=True)
+            sys.exit(2)
+        if file.is_dir():
+            click.echo(f"Error: Path '{file}' is a directory.", err=True)
+            sys.exit(2)
+
+
+def _resolve_formatter_config(config: Path | None) -> FormatterConfig:
+    """Load an explicit TOML config file or discover project defaults."""
+    if not config:
+        return FormatterConfig.discover(Path.cwd())
+    config_path = Path(config)
+    if not config_path.exists():
+        click.echo(f"Config file {config} not found.", err=True)
+        sys.exit(1)
+    return FormatterConfig.from_toml(config_path)
+
+
+def _emit_diff(original: str, formatted: str, display_name: str) -> None:
+    """Write a unified diff between *original* and *formatted* to stdout."""
+    diff_output = difflib.unified_diff(
+        original.splitlines(keepends=True),
+        formatted.splitlines(keepends=True),
+        fromfile=display_name,
+        tofile=f"{display_name} (formatted)",
+    )
+    click.echo("".join(diff_output))
+
+
+def _process_single_file(
+    file: Path,
+    formatter_config: FormatterConfig,
+    *,
+    inplace: bool,
+    check: bool,
+    diff: bool,
+) -> bool:
+    """Format one file or stdin stream. Return True if changes or errors occurred."""
+    is_stdin = str(file) == "-"
+    display_name = "<stdin>" if is_stdin else str(file.name)
+    original = sys.stdin.read() if is_stdin else file.read_text(encoding="utf-8")
+
+    try:
+        formatted = format_text(original, formatter_config)
+    except (FormatterError, Exception) as e:
+        err_target = "<stdin>" if is_stdin else file
+        click.echo(f"Error formatting {err_target}: {e}", err=True)
+        return True
+
+    if original == formatted:
+        if not diff and not check and not inplace:
+            click.echo(original, nl=False)
+        return False
+
+    if diff:
+        _emit_diff(original, formatted, display_name)
+    if inplace:
+        file.write_text(formatted, encoding="utf-8")
+        click.echo(f"Formatted {file}")
+    elif not diff and not check:
+        click.echo(formatted, nl=False)
+    return True
+
+
 @click.command(
     context_settings={
         "help_option_names": [
@@ -60,66 +134,11 @@ def main(files, inplace, check, diff, config):
         click.echo("No files provided.")
         sys.exit(0)
 
-    has_stdin = any(str(f) == "-" for f in files)
-    if has_stdin and inplace:
-        click.echo("Error: Cannot use --inplace with stdin ('-').", err=True)
-        sys.exit(1)
-
-    for file in files:
-        if str(file) == "-":
-            continue
-        if not file.exists():
-            click.echo(f"Error: Path '{file}' does not exist.", err=True)
-            sys.exit(2)
-        if file.is_dir():
-            click.echo(f"Error: Path '{file}' is a directory.", err=True)
-            sys.exit(2)
-
-    if config:
-        config_path = Path(config)
-        if config_path.exists():
-            formatter_config = FormatterConfig.from_toml(config_path)
-        else:
-            click.echo(f"Config file {config} not found.", err=True)
-            sys.exit(1)
-    else:
-        formatter_config = FormatterConfig.discover(Path.cwd())
-
-    has_diffs = False
-
-    for file in files:
-        is_stdin = str(file) == "-"
-        display_name = "<stdin>" if is_stdin else str(file.name)
-        original = sys.stdin.read() if is_stdin else file.read_text(encoding="utf-8")
-        try:
-            formatted = format_text(original, formatter_config)
-        except (FormatterError, Exception) as e:
-            err_target = "<stdin>" if is_stdin else file
-            click.echo(f"Error formatting {err_target}: {e}", err=True)
-            has_diffs = True
-            continue
-
-        if original != formatted:
-            has_diffs = True
-
-            if diff:
-                diff_output = difflib.unified_diff(
-                    original.splitlines(keepends=True),
-                    formatted.splitlines(keepends=True),
-                    fromfile=display_name,
-                    tofile=display_name + " (formatted)",
-                )
-                click.echo("".join(diff_output))
-
-            if inplace:
-                file.write_text(formatted, encoding="utf-8")
-                click.echo(f"Formatted {file}")
-            elif not diff and not check:
-                click.echo(formatted, nl=False)
-        else:
-            if not diff and not check and not inplace:
-                click.echo(original, nl=False)
-
+    _validate_input_files(files, inplace)
+    formatter_config = _resolve_formatter_config(config)
+    has_diffs = any(
+        _process_single_file(file, formatter_config, inplace=inplace, check=check, diff=diff) for file in files
+    )
     if check and has_diffs:
         sys.exit(1)
 
