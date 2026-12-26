@@ -15,8 +15,14 @@ from dataclasses import dataclass, field
 
 from lark import Token, Tree
 
-from .comments import NodeComments, StandaloneCommentBlock
+from .comments import NodeComments, RawSourceBlock, StandaloneCommentBlock
 from .config import FormatterConfig
+
+
+def _is_segment_boundary(item: object) -> bool:
+    """Return True if *item* partitions directive reordering (region marker or raw block)."""
+    return isinstance(item, RawSourceBlock) or (isinstance(item, StandaloneCommentBlock) and item.is_region_boundary)
+
 
 # ---------------------------------------------------------------------------
 # Metadata helpers
@@ -184,7 +190,7 @@ class DirectivePlanner:
 
     def plan(
         self,
-        tree_or_items: Tree | list[Tree | StandaloneCommentBlock],
+        tree_or_items: Tree | list[Tree | StandaloneCommentBlock | RawSourceBlock],
         comment_map: dict[int, NodeComments] | None = None,
     ) -> list:
         """Return a reordered list of top-level children.
@@ -192,22 +198,25 @@ class DirectivePlanner:
         Each element is either:
         - A ``Tree`` node (rule, token, ignore, import, multi_import, …)
         - A ``StandaloneCommentBlock``
+        - A ``RawSourceBlock``
         - A ``_SyntheticMultiImport`` sentinel
         - ``None`` (blank-line placeholder between import path groups)
         """
         if isinstance(tree_or_items, Tree):
-            items: list[Tree | StandaloneCommentBlock] = [c for c in tree_or_items.children if isinstance(c, Tree)]
+            items: list[Tree | StandaloneCommentBlock | RawSourceBlock] = [
+                c for c in tree_or_items.children if isinstance(c, Tree)
+            ]
         else:
             items = list(tree_or_items)
 
-        has_boundaries = any(isinstance(item, StandaloneCommentBlock) and item.is_region_boundary for item in items)
+        has_boundaries = any(_is_segment_boundary(item) for item in items)
         if not has_boundaries:
             return self._plan_segment(items, comment_map)
 
         result: list = []
-        segment: list[Tree | StandaloneCommentBlock] = []
+        segment: list[Tree | StandaloneCommentBlock | RawSourceBlock] = []
         for item in items:
-            if isinstance(item, StandaloneCommentBlock) and item.is_region_boundary:
+            if _is_segment_boundary(item):
                 if segment:
                     result.extend(self._plan_segment(segment, comment_map))
                     segment = []
@@ -220,7 +229,7 @@ class DirectivePlanner:
 
     def _plan_segment(
         self,
-        items: list[Tree | StandaloneCommentBlock],
+        items: list[Tree | StandaloneCommentBlock | RawSourceBlock],
         comment_map: dict[int, NodeComments] | None = None,
     ) -> list:
         """Reorder directives within a single region-bounded segment."""

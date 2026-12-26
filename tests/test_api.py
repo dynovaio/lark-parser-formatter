@@ -284,3 +284,183 @@ class TestLspApiAndRangeFormatting:
 
         src = 'rule1: "a"\n'
         assert format_range(src, 50, 60) == src
+
+
+# ---------------------------------------------------------------------------
+# Block B: Format suppression (lark-fmt: off/on), format_fragment & stdlib
+# ---------------------------------------------------------------------------
+
+
+class TestFormatSuppressionAndFragmentApi:
+    def test_lark_fmt_off_on_preserves_verbatim_spacing_blank_lines_and_directives(self):
+        raw_inner = (
+            "// lark-fmt: off\n"
+            'ugly_rule:    "a"   |   "b"   # keep python comment and spaces   \n'
+            "\n"
+            "\n"
+            "\n"
+            "\n"
+            "%import units.Z\n"
+            "%import common.A\n"
+            "// lark-fmt: on"
+        )
+        src = f'// Normal prose before off\nbefore_rule:   "1"\n{raw_inner}\nafter_rule:    "2"\n'
+        cfg_strict = FormatterConfig(
+            comment_style="//",
+            max_empty_lines_to_keep=1,
+            group_imports=True,
+            collapse_imports=True,
+            lift_inline_comments=False,
+        )
+        formatted = format_text(src, cfg_strict)
+        assert raw_inner in formatted
+        assert 'before_rule : "1"\n' in formatted
+        assert 'after_rule  : "2"\n' in formatted
+        # Ensure // lark-fmt: on was not duplicated above after_rule
+        assert formatted.count("lark-fmt: on") == 1
+        assert formatted.count("lark-fmt: off") == 1
+        assert format_text(formatted, cfg_strict) == formatted
+
+    def test_lark_formatter_alias_and_multiline_regexp_outside_raw_block(self):
+        raw_inner = '# lark-formatter: OFF\nraw_tok:   "x"   \n# lark-formatter: ON'
+        src = f'RE: /foo   \nbar/\n{raw_inner}\nend_rule: "z"\n'
+        formatted = format_text(src)
+        assert raw_inner in formatted
+        assert "foo   \nbar" in formatted
+        assert format_text(formatted) == formatted
+
+    def test_lark_fmt_off_unclosed_protects_until_eof(self):
+        tail = '# lark-fmt: off\nunclosed_a:    "1"   # untouched\n\n\n\n%import units.Z\n%import common.A\n'
+        src = f'clean_rule:   "ok"\n\n{tail}'
+        formatted = format_text(src, FormatterConfig(comment_style="//", max_empty_lines_to_keep=1))
+        assert formatted == f'clean_rule : "ok"\n\n{tail}'
+        assert format_text(formatted) == formatted
+
+    def test_lark_fmt_off_excluded_from_global_colon_alignment(self):
+        long_suppressed_name = "a" * 50
+        src = (
+            'short: "1"\n'
+            'other: "2"\n'
+            "// lark-fmt: off\n"
+            f'{long_suppressed_name}:   "suppressed"\n'
+            "// lark-fmt: on\n"
+            'third: "3"\n'
+        )
+        formatted = format_text(src, FormatterConfig(align_colons="trailing", grouped_alignments=False))
+        lines = formatted.splitlines()
+        short_line = next(ln for ln in lines if ln.startswith("short"))
+        third_line = next(ln for ln in lines if ln.startswith("third"))
+        assert short_line == 'short : "1"'
+        assert third_line == 'third : "3"'
+        assert f'{long_suppressed_name}:   "suppressed"' in lines
+
+    def test_lark_fmt_mid_rule_clamps_to_statement_boundaries(self):
+        # 1. off mid-rule clamps forward; on mid-rule extends to end of started rule
+        src = (
+            'first_rule: "a"\n'
+            "    // lark-fmt: off\n"
+            '    | "b"\n'
+            'suppressed_rule:    "keep"   # raw\n'
+            'partial_end:   "x"\n'
+            "    // lark-fmt: on\n"
+            '    |   "y"\n'
+            'last_rule: "c"\n'
+        )
+        formatted = format_text(src)
+        assert 'suppressed_rule:    "keep"   # raw' in formatted
+        assert 'partial_end:   "x"\n    // lark-fmt: on\n    |   "y"' in formatted
+        assert 'last_rule  : "c"' in formatted
+
+        # 2. Both off and on inside the same single rule -> empty effective interval, no crash
+        same_rule = 'only_rule: "a"\n    // lark-fmt: off\n    | "b"\n    // lark-fmt: on\n    | "c"\n'
+        assert 'only_rule : "a"' in format_text(same_rule)
+
+        # 3. Inline lark-fmt comment does not trigger top-level suppression; region wrapping raw block stays compact
+        region_wrapped = (
+            'head: "1" // lark-fmt: off\n'
+            "\n"
+            "// #region RawSection\n"
+            "// lark-fmt: off\n"
+            'raw_in_region:   "z"\n'
+            "// lark-fmt: on\n"
+            "// #endregion\n"
+        )
+        out_reg = format_text(region_wrapped, FormatterConfig(lift_inline_comments=False))
+        assert (
+            '// #region RawSection\n// lark-fmt: off\nraw_in_region:   "z"\n// lark-fmt: on\n// #endregion\n' in out_reg
+        )
+
+    def test_format_range_respects_lark_fmt_off(self):
+        from lark_parser_formatter import format_range
+
+        src = (
+            'messy_before:   "1"\n'
+            "\n"
+            "// lark-fmt: off\n"
+            'suppressed_one:    "x"   # raw\n'
+            "\n"
+            "\n"
+            "\n"
+            'suppressed_two:    "y"\n'
+            "// lark-fmt: on\n"
+            "\n"
+            'messy_after:    "2"\n'
+        )
+        # Range strictly inside suppressed block leaves source 100% untouched
+        assert format_range(src, 4, 8) == src
+
+        # Range covering line 1 formats messy_before without being inflated by suppressed names
+        out_before = format_range(src, 1, 1)
+        assert out_before.splitlines()[0] == 'messy_before : "1"'
+        assert 'suppressed_one:    "x"   # raw' in out_before
+
+    def test_format_fragment_default_and_custom_colon_column(self):
+        import pytest
+
+        from lark_parser_formatter import FormatterSyntaxError, format_fragment
+
+        # 1. Default: no trailing newline
+        frag_basic = format_fragment('a: "1"\nlonger: "2"')
+        assert not frag_basic.endswith("\n")
+        assert frag_basic == 'a      : "1"\n\nlonger : "2"'
+
+        # With trailing_newline=True
+        assert format_fragment('a: "1"', trailing_newline=True) == 'a : "1"\n'
+
+        # Empty / whitespace-only fragment
+        assert format_fragment("   \n\t  ") == ""
+
+        # 2. Custom colon_column=20 places ':' at index 20
+        frag_aligned = format_fragment('new_rule: "a"\n| "b"', colon_column=20)
+        aligned_lines = frag_aligned.splitlines()
+        assert aligned_lines[0].index(":") == 20
+        assert aligned_lines[0] == 'new_rule            : "a"'
+        assert aligned_lines[1] == '    | "b"'
+
+        # Ignored when align_colons is "none" or "hanging"
+        frag_none = format_fragment('new_rule: "a"', FormatterConfig(align_colons="none"), colon_column=20)
+        assert frag_none == 'new_rule: "a"'
+
+        # 3. preserve_directive_order=True (default) keeps %ignore in place
+        frag_dir = format_fragment('%ignore WS\nrule: "a"')
+        assert frag_dir.index("%ignore WS") < frag_dir.index('rule : "a"')
+
+        # preserve_directive_order=False applies global directive grouping
+        frag_reordered = format_fragment('%ignore WS\nrule: "a"', preserve_directive_order=False)
+        assert frag_reordered.index('rule : "a"') < frag_reordered.index("%ignore WS")
+
+        # Invalid syntax raises FormatterSyntaxError
+        with pytest.raises(FormatterSyntaxError):
+            format_fragment("broken_rule: (\n")
+
+    def test_stdlib_grammars_idempotency(self):
+        from pathlib import Path
+
+        import lark
+
+        grammars_dir = Path(lark.__file__).parent / "grammars"
+        for name in ("common.lark", "unicode.lark", "python.lark", "lark.lark"):
+            src = (grammars_dir / name).read_text(encoding="utf-8")
+            once = format_text(src)
+            twice = format_text(once)
+            assert twice == once, f"Non-idempotent formatting on stdlib grammar {name}"
