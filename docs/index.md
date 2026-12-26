@@ -53,9 +53,10 @@ lift_inline_comments            = false
 | Merge and deduplicate same-path `%import` lines | `collapse_imports` |
 | Collect `%ignore` directives at end of file (or `#region`) | `group_ignores` |
 
-## Editor Regions (`#region` / `#endregion`)
+## Format Suppression & Editor Regions
 
-Folding markers (`// #region ...` / `// #endregion` and `# region ...` / `# endregion`) act as section boundaries: `%import` and `%ignore` directives stay confined within their enclosing region, inner boundary spacing (compact vs. explicitly spaced) is preserved, and `reflow_comments` never merges region markers or tool directives (`lark-lint:`, `noqa`, `-*- ... -*-`) with adjacent comment prose.
+- **Format Suppression (`lark-fmt: off` / `lark-fmt: on`)**: Wrap any section in `// lark-fmt: off` ... `// lark-fmt: on` (or `# lark-fmt: off` ... `# lark-fmt: on`, alias `lark-formatter:`) to preserve spacing, comments, blank lines, and directive order verbatim (or until EOF if unclosed), excluding suppressed rules from global `:` alignment.
+- **Editor Regions (`#region` / `#endregion`)**: Folding markers (`// #region ...` / `// #endregion` and `# region ...` / `# endregion`) act as section boundaries: `%import` and `%ignore` directives stay confined within their enclosing region, inner boundary spacing (compact vs. explicitly spaced) is preserved, and `reflow_comments` never merges region markers or tool directives (`lark-lint:`, `lark-fmt:`, `noqa`, `-*- ... -*-`) with adjacent comment prose.
 
 ## Docs
 

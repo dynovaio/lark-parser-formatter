@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import textwrap
+from collections.abc import Sequence
 
 from lark import Token, Tree
 from lark.visitors import Interpreter
@@ -14,6 +15,7 @@ from .comments import (
     CommentAttacher,
     CommentStash,
     NodeComments,
+    RawSourceBlock,
     StandaloneCommentBlock,
     is_non_reflowable_comment_body,
     strip_comment_prefix,
@@ -22,6 +24,8 @@ from .config import FormatterConfig
 from .directives import DirectivePlanner, _get_import_path, _SyntheticMultiImport
 
 _COMMENT_MARKER = "\x00LARK_TRAILING_COMMENT\x00"
+_RAW_BLOCK_START = "\x00LARK_RAW_START\x00"
+_RAW_BLOCK_END = "\x00LARK_RAW_END\x00"
 _REFLOW_BREAK_RE = re.compile(r"^([-=*_~#]{3,}|[-*+]\s|\d+[.)]\s|>\s|```)")
 
 
@@ -68,7 +72,9 @@ class LarkFormatterVisitor(Interpreter):
         self,
         tree: Tree,
         comment_map: dict[int, NodeComments] | None = None,
-        top_items: list[Tree | StandaloneCommentBlock] | None = None,
+        top_items: list[Tree | StandaloneCommentBlock | RawSourceBlock] | None = None,
+        *,
+        colon_column_override: int | None = None,
     ) -> str:
         """Format a parsed Lark CST into a string."""
         if comment_map is None or top_items is None:
@@ -81,8 +87,11 @@ class LarkFormatterVisitor(Interpreter):
         self.group_colon_col, self.group_ids = self.alignment.build_group_colon_cols_and_groups(
             resolved_items, self.comment_map
         )
-        self._collect_rule_names(tree)
+        self._collect_rule_names(resolved_items)
         self.colon_col = self.alignment.calculate_colon_column(self.rule_names)
+        if colon_column_override is not None and colon_column_override >= 0 and self.config.align_colons == "trailing":
+            self.colon_col = colon_column_override
+            self.group_colon_col = dict.fromkeys(self.group_colon_col, colon_column_override)
 
         planner = DirectivePlanner(self.config)
         ordered_children = planner.plan(resolved_items, self.comment_map)
@@ -121,6 +130,22 @@ class LarkFormatterVisitor(Interpreter):
                 self._skip_enforce = False
                 self._last_import_path = child.path
                 prev_end_line = 0
+                prev_group_id = None
+                continue
+
+            if isinstance(child, RawSourceBlock):
+                self._last_was_ignore = False
+                self._last_was_declare = False
+                self._last_import_path = None
+                if pending_inner_region_gap is not None:
+                    self._emit_optional_gap_newlines(pending_inner_region_gap)
+                    pending_inner_region_gap = None
+                elif prev_end_line and child.line > prev_end_line:
+                    self._emit_gap_newlines(child.line - prev_end_line - 1)
+                else:
+                    self._enforce_min_empty_lines()
+                self.write(f"{_RAW_BLOCK_START}{child.raw_text}{_RAW_BLOCK_END}\n")
+                prev_end_line = child.end_line
                 prev_group_id = None
                 continue
 
@@ -248,8 +273,12 @@ class LarkFormatterVisitor(Interpreter):
             col += len(chunk)
         return col
 
-    def _collect_rule_names(self, tree: Tree) -> None:
-        for child in tree.children:
+    def _collect_rule_names(
+        self,
+        source: Tree | Sequence[Tree | StandaloneCommentBlock | RawSourceBlock],
+    ) -> None:
+        children = source.children if isinstance(source, Tree) else source
+        for child in children:
             if isinstance(child, Tree):
                 if child.data in ("rule", "token"):
                     header = format_definition_header(child)
