@@ -194,6 +194,8 @@ allow_short_rules_on_a_single_line  = false
 allow_short_blocks_on_a_single_line = false
 ```
 
+For the full list of options, editor regions (`#region` / `#endregion`), and format suppression (`lark-fmt: off` / `lark-fmt: on`), see the [Configuration Reference](./docs/options.md). For `pre-commit`, CI/CD, and VS Code recipes, see [Usage & Integrations](./docs/integrations.md).
+
 ## 🛠️ Programmatic & LSP Integration API
 
 You can use the formatter programmatically for full documents, line ranges, and isolated grammar fragments (such as LSP hover cards, quick fixes, and refactorings):
@@ -234,6 +236,8 @@ snippet = format_fragment(
     trailing_newline=False,
 )
 ```
+
+See the full [Python & LSP API](./docs/api.md) reference for all functions, `FormatterConfig` helpers, and exception types.
 
 ## 🚀 Development
 

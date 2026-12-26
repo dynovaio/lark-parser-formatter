@@ -6,6 +6,7 @@ _*
 !.nvmrc
 !.markdownlint.json
 !.pre-commit-config.yaml
+!.pre-commit-hooks.yaml
 !.gitlab-ci.yml
 !.editorconfig
 !.coveragerc
