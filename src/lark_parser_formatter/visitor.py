@@ -918,15 +918,18 @@ class LarkFormatterVisitor(Interpreter):
                 self.visit(child)
 
     def _format_synthetic_multi_import(self, node: _SyntheticMultiImport) -> None:
-        """Emit a collapsed ``%import path (A, B, ...)`` line."""
+        """Emit a collapsed ``%import path (A, B, ...)`` or deduplicated ``%import path.A`` line."""
         self._last_was_ignore = False
         self._last_was_declare = False
         same_path = getattr(self.config, "group_imports", True) and self._last_import_path == node.path
         if not same_path:
             self._enforce_min_empty_lines()
         self._last_import_path = node.path
-        symbols = ", ".join(node.symbols)
-        self.write(f"%import {node.path} ({symbols})\n")
+        if len(node.symbols) == 1:
+            self.write(f"%import {node.path}.{node.symbols[0]}\n")
+        else:
+            symbols = ", ".join(node.symbols)
+            self.write(f"%import {node.path} ({symbols})\n")
 
     # ------------------------------------------------------------------
     # Fallback / default
