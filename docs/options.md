@@ -1,4 +1,4 @@
-# Lark Parser Formatter — Configuration Reference
+# Configuration Reference
 
 > All options correspond to fields in `FormatterConfig` (dataclass in
 > `src/lark_parser_formatter/config.py`).

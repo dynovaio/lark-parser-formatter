@@ -257,6 +257,15 @@ def _top_item_full_span(
     return start, end
 
 
+def _item_line_bounds(item: Tree | Token) -> tuple[int, int]:
+    """Return ``(start_line, end_line)`` for a CST ``Tree`` or ``Token``."""
+    if isinstance(item, Tree):
+        return _node_span(item)
+    start = item.line or 0
+    end = item.end_line or start
+    return start, end
+
+
 def _split_expansions_alternatives(exp_node: Tree) -> list[tuple[int, int, int]]:
     """Return ``[(alt_index, start_line, end_line), ...]`` for an ``expansions`` Tree."""
     groups: list[list[Tree | Token]] = [[]]
@@ -268,22 +277,11 @@ def _split_expansions_alternatives(exp_node: Tree) -> list[tuple[int, int, int]]
 
     spans: list[tuple[int, int, int]] = []
     for idx, items in enumerate(groups):
-        lines: list[int] = []
-        end_lines: list[int] = []
-        for item in items:
-            if isinstance(item, Tree):
-                s, e = _node_span(item)
-                if s:
-                    lines.append(s)
-                if e:
-                    end_lines.append(e)
-            elif isinstance(item, Token):
-                if item.line:
-                    lines.append(item.line)
-                if item.end_line or item.line:
-                    end_lines.append(item.end_line or item.line or 0)
-        s_line = min(lines) if lines else 0
-        e_line = max(end_lines) if end_lines else s_line
+        bounds = [_item_line_bounds(item) for item in items]
+        starts = [s for s, _ in bounds if s]
+        ends = [e for _, e in bounds if e]
+        s_line = min(starts) if starts else 0
+        e_line = max(ends) if ends else s_line
         spans.append((idx, s_line, e_line))
     return spans
 
@@ -356,50 +354,39 @@ class CommentAttacher:
                 return item
         return None
 
-    def _attach_inside_item(self, item: Tree, nc: NodeComments, comment: Comment) -> None:
-        """Attach a comment whose line falls within ``item``'s line span."""
-        target = item
+    @staticmethod
+    def _unwrap_definition_target(item: Tree) -> Tree:
         if item.data in ("override_rule", "extend_rule"):
             for child in item.children:
                 if isinstance(child, Tree) and child.data in ("rule", "token"):
-                    target = child
-                    break
+                    return child
+        return item
 
-        if target.data not in ("rule", "token"):
-            if comment.is_inline:
-                nc.trailing = comment
-            else:
-                nc.leading.append(comment)
-            return
-
+    @staticmethod
+    def _attach_inline_comment(
+        item: Tree,
+        nc: NodeComments,
+        comment: Comment,
+        exp_nodes: list[Tree],
+    ) -> None:
         def_start, def_end = _node_span(item)
-        exp_nodes = _collect_expansions_nodes(target)
-
-        if comment.is_inline:
-            if def_start == def_end:
-                nc.header_inline = comment
-                return
-
-            # Find the outermost expansions alternative ending on comment.line.
-            best_match: tuple[int, int] | None = None
-            for exp_node in exp_nodes:
-                for alt_idx, _s, e in _split_expansions_alternatives(exp_node):
-                    if e == comment.line:
-                        best_match = (id(exp_node), alt_idx)
-                        break
-                if best_match is not None:
-                    break
-            if best_match is not None:
-                nc.get_alt(*best_match).trailing = comment
-            elif comment.line == def_start:
-                nc.header_inline = comment
-            else:
-                nc.trailing = comment
+        if def_start == def_end:
+            nc.header_inline = comment
             return
 
-        # Non-inline comment inside a rule/token (e.g. before a `|` pipe).
-        # Find the innermost expansions node whose span contains comment.line
-        # and attach to the first alternative starting on or after comment.line.
+        for exp_node in exp_nodes:
+            for alt_idx, _s, e in _split_expansions_alternatives(exp_node):
+                if e == comment.line:
+                    nc.get_alt(id(exp_node), alt_idx).trailing = comment
+                    return
+
+        if comment.line == def_start:
+            nc.header_inline = comment
+        else:
+            nc.trailing = comment
+
+    @staticmethod
+    def _attach_leading_comment(nc: NodeComments, comment: Comment, exp_nodes: list[Tree]) -> None:
         best_alt: tuple[int, int] | None = None
         for exp_node in exp_nodes:
             exp_start, exp_end = _node_span(exp_node)
@@ -412,6 +399,22 @@ class CommentAttacher:
             nc.get_alt(*best_alt).leading.append(comment)
         else:
             nc.leading.append(comment)
+
+    def _attach_inside_item(self, item: Tree, nc: NodeComments, comment: Comment) -> None:
+        """Attach a comment whose line falls within ``item``'s line span."""
+        target = self._unwrap_definition_target(item)
+        if target.data not in ("rule", "token"):
+            if comment.is_inline:
+                nc.trailing = comment
+            else:
+                nc.leading.append(comment)
+            return
+
+        exp_nodes = _collect_expansions_nodes(target)
+        if comment.is_inline:
+            self._attach_inline_comment(item, nc, comment, exp_nodes)
+        else:
+            self._attach_leading_comment(nc, comment, exp_nodes)
 
     @staticmethod
     def _merge_top_level_comments(
@@ -475,6 +478,28 @@ class CommentAttacher:
         return result
 
     @staticmethod
+    def _clamp_suppression_intervals(
+        raw_intervals: list[tuple[int, int]],
+        cst_spans: list[tuple[int, int]],
+        total_lines: int,
+    ) -> list[tuple[int, int]]:
+        effective: list[tuple[int, int]] = []
+        for raw_start, raw_end in raw_intervals:
+            eff_start, eff_end = raw_start, min(raw_end, total_lines)
+            for node_start, node_end in cst_spans:
+                if node_start < eff_start <= node_end:
+                    eff_start = node_end + 1
+                if eff_start <= node_start <= eff_end < node_end:
+                    eff_end = min(total_lines, node_end)
+            if not (1 <= eff_start <= eff_end <= total_lines):
+                continue
+            if effective and eff_start <= effective[-1][1] + 1:
+                effective[-1] = (effective[-1][0], max(effective[-1][1], eff_end))
+            else:
+                effective.append((eff_start, eff_end))
+        return effective
+
+    @staticmethod
     def _apply_suppressed_ranges(
         top_level_items: list[Tree | StandaloneCommentBlock | RawSourceBlock],
         cst_items: list[Tree],
@@ -488,29 +513,19 @@ class CommentAttacher:
         if not raw_intervals:
             return top_level_items
 
-        cst_spans = [_node_span(node) for node in cst_items]
-        effective: list[tuple[int, int]] = []
-        for raw_start, raw_end in raw_intervals:
-            eff_start, eff_end = raw_start, min(raw_end, total_lines)
-            for node_start, node_end in cst_spans:
-                if node_start < eff_start <= node_end:
-                    eff_start = node_end + 1
-                if eff_start <= node_start <= eff_end < node_end:
-                    eff_end = min(total_lines, node_end)
-            if 1 <= eff_start <= eff_end <= total_lines:
-                if effective and eff_start <= effective[-1][1] + 1:
-                    effective[-1] = (effective[-1][0], max(effective[-1][1], eff_end))
-                else:
-                    effective.append((eff_start, eff_end))
-
+        effective = CommentAttacher._clamp_suppression_intervals(
+            raw_intervals,
+            [_node_span(node) for node in cst_items],
+            total_lines,
+        )
         if not effective:
             return top_level_items
 
-        rebuilt: list[Tree | StandaloneCommentBlock | RawSourceBlock] = []
-        for item in top_level_items:
-            i_start, i_end = _top_item_full_span(item, comment_map)
-            if not any(i_end >= s and i_start <= e for s, e in effective):
-                rebuilt.append(item)
+        rebuilt: list[Tree | StandaloneCommentBlock | RawSourceBlock] = [
+            item
+            for item in top_level_items
+            if not any((span := _top_item_full_span(item, comment_map))[1] >= s and span[0] <= e for s, e in effective)
+        ]
         for s, e in effective:
             rebuilt.append(RawSourceBlock(line=s, end_line=e, raw_text="\n".join(source_lines[s - 1 : e])))
         rebuilt.sort(key=lambda it: _top_item_full_span(it, comment_map)[0])

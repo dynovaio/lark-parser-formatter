@@ -12,9 +12,16 @@ project:
     - "notebooks/**"
   toc:
     - file: README.md
-    - file: docs/index.md
+      title: Overview
     - file: docs/options.md
-    - file: docs/implementation.md
+      title: Configuration Reference
+    - file: docs/integrations.md
+      title: Usage & Integrations
+    - file: docs/api.md
+      title: Python & LSP API
     - file: CONTRIBUTING.md
+      title: Contributing
     - file: CODE_OF_CONDUCT.md
+      title: Code of Conduct
     - file: CHANGELOG.md
+      title: Changelog

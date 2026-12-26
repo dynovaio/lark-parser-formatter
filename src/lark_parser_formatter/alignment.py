@@ -8,6 +8,31 @@ from .comments import NodeComments, StandaloneCommentBlock
 from .config import FormatterConfig
 
 
+def _extract_params(node: Tree) -> str | None:
+    params = [c.value for c in node.children if isinstance(c, Token) and c.type in ("RULE", "TOKEN")]
+    return "{" + ", ".join(params) + "}" if params else None
+
+
+def _extract_priority(node: Tree) -> str | None:
+    nums = [c.value for c in node.children if isinstance(c, Token) and c.type == "NUMBER"]
+    return "." + nums[0] if nums else None
+
+
+def _format_header_child(child: Tree | Token, has_parts: bool) -> str | None:
+    """Format a single child token/tree contributing to a rule or token header."""
+    if isinstance(child, Token):
+        return None if child.value == ":" else child.value
+    if not isinstance(child, Tree):
+        return None
+    if child.data in ("rule_params", "token_params"):
+        return _extract_params(child)
+    if child.data == "priority":
+        return _extract_priority(child)
+    if not has_parts and child.children and isinstance(child.children[0], Token):
+        return child.children[0].value
+    return None
+
+
 def format_definition_header(node: Tree) -> str:
     """Return the full formatted header before ``:`` for a rule or token node.
 
@@ -16,23 +41,11 @@ def format_definition_header(node: Tree) -> str:
     """
     parts: list[str] = []
     for child in node.children:
-        if isinstance(child, Token):
-            if child.value == ":":
-                break
-            parts.append(child.value)
-        elif isinstance(child, Tree):
-            if child.data in ("rule_params", "token_params"):
-                params = [c.value for c in child.children if isinstance(c, Token) and c.type in ("RULE", "TOKEN")]
-                if params:
-                    parts.append("{" + ", ".join(params) + "}")
-            elif child.data == "priority":
-                nums = [c.value for c in child.children if isinstance(c, Token) and c.type == "NUMBER"]
-                if nums:
-                    parts.append("." + nums[0])
-            elif not parts and child.children:
-                first = child.children[0]
-                if isinstance(first, Token):
-                    parts.append(first.value)
+        if isinstance(child, Token) and child.value == ":":
+            break
+        piece = _format_header_child(child, bool(parts))
+        if piece is not None:
+            parts.append(piece)
     return "".join(parts)
 
 
@@ -63,6 +76,65 @@ class AlignmentManager:
         cols, _ = self.build_group_colon_cols_and_groups(children)
         return cols
 
+    def _build_global_colon_map(self, children: list) -> tuple[dict[int, int], dict[int, int]]:
+        all_headers: list[str] = []
+        all_nodes: list[Tree] = []
+        for child in children:
+            if isinstance(child, Tree) and child.data in ("rule", "token"):
+                header = format_definition_header(child)
+                if header:
+                    all_headers.append(header)
+                    all_nodes.append(child)
+        col = self.calculate_colon_column(all_headers)
+        return dict.fromkeys((id(n) for n in all_nodes), col), dict.fromkeys((id(n) for n in all_nodes), 0)
+
+    def _starts_new_group(
+        self,
+        child: Tree,
+        prev_type: str | None,
+        prev_end_line: int,
+        comment_map: dict[int, NodeComments] | None,
+    ) -> bool:
+        node_start_line = getattr(child.meta, "line", 0)
+        has_blank = bool(prev_end_line and (node_start_line - prev_end_line) > 1)
+        type_changed = prev_type is not None and child.data != prev_type
+        nc = comment_map.get(id(child)) if comment_map else None
+        has_leading_comment = bool(
+            nc and (nc.leading or (self.config.lift_inline_comments and nc.header_inline is not None))
+        )
+        return type_changed or has_blank or has_leading_comment
+
+    def _partition_alignment_groups(
+        self,
+        children: list,
+        comment_map: dict[int, NodeComments] | None,
+    ) -> list[list[Tree]]:
+        groups: list[list[Tree]] = []
+        current_group: list[Tree] = []
+        prev_type: str | None = None
+        prev_end_line: int = 0
+
+        def flush_group() -> None:
+            nonlocal current_group, prev_type, prev_end_line
+            if current_group:
+                groups.append(current_group)
+                current_group = []
+            prev_type = None
+            prev_end_line = 0
+
+        for child in children:
+            if not isinstance(child, Tree) or child.data not in ("rule", "token"):
+                flush_group()
+                continue
+            if self._starts_new_group(child, prev_type, prev_end_line, comment_map):
+                flush_group()
+            current_group.append(child)
+            prev_type = child.data
+            prev_end_line = getattr(child.meta, "end_line", getattr(child.meta, "line", 0))
+
+        flush_group()
+        return groups
+
     def build_group_colon_cols_and_groups(
         self,
         children: list,
@@ -74,78 +146,17 @@ class AlignmentManager:
             A tuple ``(colon_cols, group_ids)`` mapping ``id(node)`` to its
             target colon column and its integer group identifier.
         """
+        if not self.config.grouped_alignments:
+            return self._build_global_colon_map(children)
+
         result: dict[int, int] = {}
         group_ids: dict[int, int] = {}
-
-        if not self.config.grouped_alignments:
-            all_headers = []
-            all_nodes = []
-            for child in children:
-                if isinstance(child, Tree) and child.data in ("rule", "token"):
-                    header = format_definition_header(child)
-                    if header:
-                        all_headers.append(header)
-                        all_nodes.append(child)
-            col = self.calculate_colon_column(all_headers)
-            for node in all_nodes:
-                result[id(node)] = col
-                group_ids[id(node)] = 0
-            return result, group_ids
-
-        groups: list[list[Tree]] = []
-        current_group: list[Tree] = []
-        prev_type: str | None = None
-        prev_end_line: int = 0
-
-        for child in children:
-            if isinstance(child, StandaloneCommentBlock) or not isinstance(child, Tree):
-                if current_group:
-                    groups.append(current_group)
-                    current_group = []
-                    prev_type = None
-                    prev_end_line = 0
-                continue
-
-            if child.data not in ("rule", "token"):
-                if current_group:
-                    groups.append(current_group)
-                    current_group = []
-                    prev_type = None
-                    prev_end_line = 0
-                continue
-
-            node_type = child.data
-            node_start_line = getattr(child.meta, "line", 0)
-            node_end_line = getattr(child.meta, "end_line", node_start_line)
-
-            gap = (node_start_line - prev_end_line) if prev_end_line else 0
-            type_changed = prev_type is not None and node_type != prev_type
-            has_blank = gap > 1
-
-            nc = comment_map.get(id(child)) if comment_map else None
-            has_leading_comment = bool(
-                nc and (nc.leading or (self.config.lift_inline_comments and nc.header_inline is not None))
-            )
-
-            if type_changed or has_blank or has_leading_comment:
-                if current_group:
-                    groups.append(current_group)
-                current_group = []
-
-            current_group.append(child)
-            prev_type = node_type
-            prev_end_line = node_end_line
-
-        if current_group:
-            groups.append(current_group)
-
-        for gid, group in enumerate(groups):
-            headers = [format_definition_header(n) for n in group if format_definition_header(n)]
+        for gid, group in enumerate(self._partition_alignment_groups(children, comment_map)):
+            headers = [h for n in group if (h := format_definition_header(n))]
             col = self.calculate_colon_column(headers)
             for node in group:
                 result[id(node)] = col
                 group_ids[id(node)] = gid
-
         return result, group_ids
 
     @staticmethod
