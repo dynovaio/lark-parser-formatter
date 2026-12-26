@@ -8,6 +8,7 @@ _*
 !.pre-commit-config.yaml
 !.pre-commit-hooks.yaml
 !.gitlab-ci.yml
+!.codacy.yml
 !.editorconfig
 !.coveragerc
 !_site/
