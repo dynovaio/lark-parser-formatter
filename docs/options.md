@@ -374,6 +374,10 @@ rule :   "a"
 When `true`, continuation `|` pipes in multi-line rules are aligned vertically
 with the rule's `:` colon instead of using `indent_width`.
 
+Multi-line delimited blocks (`( ... )` and `[ ... ]`) indent their internal
+`|` pipes by `+indent_width` per nesting level relative to the enclosing `:` /
+`|` column.
+
 **Default:** `false`
 
 **Examples:**
@@ -442,9 +446,13 @@ short: "a"
 
 ## allow_short_blocks_on_a_single_line
 
-When `true`, inline grouping blocks `( ... )` that fit within the column limit
-are collapsed to a single line.
-When `false`, grouped alternatives are always expanded.
+When `true`, inline grouping blocks `( ... )` and `[ ... ]` that fit within
+the full `column_limit` (including the closing delimiter `)` or `]`) are
+collapsed to a single line. This differs from
+`allow_short_rules_on_a_single_line`, which uses `(2/3) × column_limit`.
+When `false`, grouped alternatives are always expanded, with internal `|`
+pipes indented by `+indent_width` per nesting level (relative to `:` when
+`align_pipes_with_colon = true`).
 
 **Default:** `false`
 
@@ -458,10 +466,8 @@ rule: "x" ("a" | "b") "y"
 rule : "x" ("a" | "b") "y"
 
 // allow_short_blocks_on_a_single_line = false
-rule : "x" (
-        "a"
-    | "b"
-    ) "y"
+rule : "x" ("a"
+        | "b") "y"
 ```
 
 ---

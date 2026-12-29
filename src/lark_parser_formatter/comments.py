@@ -286,14 +286,14 @@ def _split_expansions_alternatives(exp_node: Tree) -> list[tuple[int, int, int]]
     return spans
 
 
-def _collect_expansions_nodes(node: Tree) -> list[Tree]:
+def collect_expansions_nodes(node: Tree) -> list[Tree]:
     """Collect all ``expansions`` Trees inside ``node`` (outermost first)."""
     result: list[Tree] = []
     if node.data == "expansions":
         result.append(node)
     for child in node.children:
         if isinstance(child, Tree):
-            result.extend(_collect_expansions_nodes(child))
+            result.extend(collect_expansions_nodes(child))
     return result
 
 
@@ -410,7 +410,7 @@ class CommentAttacher:
                 nc.leading.append(comment)
             return
 
-        exp_nodes = _collect_expansions_nodes(target)
+        exp_nodes = collect_expansions_nodes(target)
         if comment.is_inline:
             self._attach_inline_comment(item, nc, comment, exp_nodes)
         else:

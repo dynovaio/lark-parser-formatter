@@ -18,6 +18,7 @@ from .comments import (
     NodeComments,
     RawSourceBlock,
     StandaloneCommentBlock,
+    collect_expansions_nodes,
     is_non_reflowable_comment_body,
     strip_comment_prefix,
 )
@@ -66,6 +67,8 @@ class LarkFormatterVisitor(Interpreter):
         self._current_node_comments: NodeComments | None = None
         self._active_directive_comments: NodeComments | None = None
         self._in_directive_wrapper: bool = False
+        self._in_delimited_block: bool = False
+        self._col_offset: int = 0
         self._use_comment_markers: bool = False
 
         self.rule_names: list[str] = []
@@ -283,10 +286,9 @@ class LarkFormatterVisitor(Interpreter):
         for chunk in reversed(self.output):
             idx = chunk.rfind("\n")
             if idx != -1:
-                col += len(chunk) - idx - 1
-                break
+                return col + len(chunk) - idx - 1
             col += len(chunk)
-        return col
+        return col + self._col_offset
 
     def _collect_rule_names(
         self,
@@ -539,15 +541,24 @@ class LarkFormatterVisitor(Interpreter):
     # Single-line / label helpers
     # ------------------------------------------------------------------
 
-    def _has_blocking_internal_comments(self, node_comments: NodeComments | None, exp_node: Tree | None) -> bool:
-        """Return True if internal comments prevent collapsing ``exp_node`` to one line."""
+    def _has_blocking_internal_comments(
+        self,
+        node_comments: NodeComments | None,
+        exp_node: Tree | None,
+        *,
+        is_block: bool = False,
+    ) -> bool:
+        """Return True if internal comments inside ``exp_node`` prevent collapsing to one line."""
         if node_comments is None or exp_node is None:
             return False
-        # Any leading comment on an alternative, or trailing comment on a non-final alternative
-        # cannot be represented on a single line.
+        subtree_ids = {id(n) for n in collect_expansions_nodes(exp_node)}
         num_alts = 1 + sum(1 for c in exp_node.children if isinstance(c, Token) and c.value.strip() == "|")
         for (eid, alt_idx), ac in node_comments.alt_comments.items():
+            if eid not in subtree_ids:
+                continue
             if ac.leading:
+                return True
+            if is_block and ac.trailing is not None:
                 return True
             if eid != id(exp_node) and ac.trailing is not None:
                 return True
@@ -560,12 +571,19 @@ class LarkFormatterVisitor(Interpreter):
         name: str,
         expansions_children: list,
         node_comments: NodeComments | None = None,
+        *,
+        exp_node: Tree | None = None,
+        is_block: bool = False,
     ) -> tuple[bool, str]:
-        exp_node = next(
-            (c for c in expansions_children if isinstance(c, Tree) and c.data == "expansions"),
-            None,
+        target_exp = (
+            exp_node
+            if exp_node is not None
+            else next(
+                (c for c in expansions_children if isinstance(c, Tree) and c.data == "expansions"),
+                None,
+            )
         )
-        if self._has_blocking_internal_comments(node_comments, exp_node):
+        if self._has_blocking_internal_comments(node_comments, target_exp, is_block=is_block):
             return False, ""
 
         temp_visitor = type(self)(self.config, self.comments)
@@ -587,9 +605,16 @@ class LarkFormatterVisitor(Interpreter):
         if "\n" in content:
             return False, ""
 
-        limit = getattr(self.config, "column_limit", 80) * (2 / 3)
-        offset = len(name) + 3 if name else self.get_current_column()
-        if offset + len(content) <= limit:
+        col_limit = getattr(self.config, "column_limit", 80)
+        if is_block:
+            limit: float = col_limit
+            offset = self.get_current_column()
+            closing_delim_width = 1
+        else:
+            limit = col_limit * (2 / 3)
+            offset = len(name) + 3 if name else self.get_current_column()
+            closing_delim_width = 0
+        if offset + len(content) + closing_delim_width <= limit:
             return True, content
         return False, ""
 
@@ -820,9 +845,10 @@ class LarkFormatterVisitor(Interpreter):
                 self.visit(item)
             elif isinstance(item, Token):
                 self.write(item.value)
+        keep_block_first_alt_inline = not is_root and alt_idx == 0 and self._in_delimited_block
         if (
             not self.force_single_line
-            and not self.config.lift_inline_comments
+            and (not self.config.lift_inline_comments or keep_block_first_alt_inline)
             and ac is not None
             and ac.trailing is not None
         ):
@@ -834,8 +860,14 @@ class LarkFormatterVisitor(Interpreter):
         allow_blocks = getattr(self.config, "allow_short_blocks_on_a_single_line", False)
         nc = self._current_node_comments
 
-        if not is_single_line and allow_blocks and not is_root:
-            is_single_line, _ = self._check_single_line("", tree.children, nc)
+        if not is_single_line and allow_blocks and not is_root and self._in_delimited_block:
+            is_single_line, _ = self._check_single_line(
+                "",
+                tree.children,
+                nc,
+                exp_node=tree,
+                is_block=True,
+            )
 
         old_force, old_root = self.force_single_line, self.is_root_rule_expansions
         self.force_single_line = is_single_line
@@ -877,17 +909,20 @@ class LarkFormatterVisitor(Interpreter):
             elif isinstance(child, Token):
                 self.write(child.value)
 
-    def _render_expansion_item(self, item: Tree | Token) -> str:
+    def _render_expansion_item(self, item: Tree | Token, *, col_offset: int = 0) -> str:
         """Render a single expansion child to a string without mutating output."""
         if isinstance(item, Token):
             return item.value
         saved_output = self.output
+        saved_col_offset = self._col_offset
         self.output = []
+        self._col_offset = col_offset
         try:
             self.visit(item)
             return "".join(self.output)
         finally:
             self.output = saved_output
+            self._col_offset = saved_col_offset
 
     def expansion(self, tree: Tree) -> None:
         wrap = getattr(self.config, "wrap_long_lines", False) and not self.force_single_line
@@ -899,7 +934,9 @@ class LarkFormatterVisitor(Interpreter):
             if child is None:
                 continue
             if wrap:
-                item_str = self._render_expansion_item(child)
+                item_str = self._render_expansion_item(
+                    child, col_offset=self.get_current_column() + (0 if first else 1)
+                )
                 if not first:
                     # Reserve 2 chars for trailing " \\" continuation marker
                     if "\n" not in item_str and self.get_current_column() + 1 + len(item_str) + 2 > col_limit:
@@ -916,13 +953,40 @@ class LarkFormatterVisitor(Interpreter):
                     self.write(child.value)
             first = False
 
+    def _format_delimited_block(self, tree: Tree) -> None:
+        """Format a parenthesized ``( ... )`` or optional ``[ ... ]`` grouping block."""
+        indent_w = getattr(self.config, "indent_width", 4)
+        for child in tree.children:
+            if isinstance(child, Token):
+                self.write(child.value)
+            elif isinstance(child, Tree):
+                if child.data == "expansions":
+                    old_indent = self.current_indent
+                    old_pipe_col = self.current_pipe_col
+                    old_first_tok_col = self.target_first_token_col
+                    old_in_block = self._in_delimited_block
+                    self.current_indent = old_indent + indent_w
+                    if self.config.align_pipes_with_colon and old_pipe_col > 0:
+                        self.current_pipe_col = old_pipe_col + indent_w
+                    self.target_first_token_col = 0
+                    self._in_delimited_block = True
+                    try:
+                        self.visit(child)
+                    finally:
+                        self.current_indent = old_indent
+                        self.current_pipe_col = old_pipe_col
+                        self.target_first_token_col = old_first_tok_col
+                        self._in_delimited_block = old_in_block
+                else:
+                    self.visit(child)
+
+    def atom(self, tree: Tree) -> None:
+        """Format an ``atom`` node, handling parenthesized ``( expansions )`` nesting."""
+        self._format_delimited_block(tree)
+
     def maybe(self, tree: Tree) -> None:
         """Format ``[ expansions ]`` optional grouping."""
-        for child in tree.children:
-            if isinstance(child, Tree):
-                self.visit(child)
-            elif isinstance(child, Token):
-                self.write(child.value)
+        self._format_delimited_block(tree)
 
     def template_usage(self, tree: Tree) -> None:
         """Format ``name{arg1, arg2}`` template instantiation."""
