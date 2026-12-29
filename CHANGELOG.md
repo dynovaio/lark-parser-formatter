@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.4.1 (2026-12-29)
+
+### Bug Fixes
+
+- **visitor**: fix inline block column limit, multiline nesting, and comment preservation
+
 ## v0.4.0 (2026-12-26)
 
 ### Code Refactoring
