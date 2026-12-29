@@ -399,6 +399,60 @@ class TestAllowShortBlocks:
         r = format_text(self.GRAMMAR, cfg(allow_short_blocks_on_a_single_line=False))
         assert '| "b"' in r
 
+    def test_uses_full_column_limit_not_two_thirds(self):
+        # At column_limit=80, 2/3 * 80 = 53.33; the block opens at col 44 with len 10 + ')' = 55 <= 80.
+        grammar = "clause_order_by: ORDER BY order_by_target (ASC | DESC)?\n"
+        r = format_text(
+            grammar,
+            cfg(
+                align_colons="trailing",
+                align_pipes_with_colon=True,
+                allow_short_blocks_on_a_single_line=True,
+                allow_short_rules_on_a_single_line=False,
+                column_limit=80,
+            ),
+        )
+        assert "clause_order_by : ORDER BY order_by_target (ASC | DESC)?\n" == r
+
+    def test_exact_boundary_counts_closing_delimiter(self):
+        # 'r : (A | B)' -> cursor before 'A' is col 5, len('A | B') == 5, closing ')' is +1 -> total 11.
+        grammar = "r: (A | B)\n"
+        fits = format_text(
+            grammar,
+            cfg(
+                align_colons="trailing",
+                allow_short_blocks_on_a_single_line=True,
+                allow_short_rules_on_a_single_line=False,
+                column_limit=11,
+            ),
+        )
+        assert fits == "r : (A | B)\n"
+
+        wraps = format_text(
+            grammar,
+            cfg(
+                align_colons="trailing",
+                allow_short_blocks_on_a_single_line=True,
+                allow_short_rules_on_a_single_line=False,
+                column_limit=10,
+            ),
+        )
+        assert wraps == "r : (A\n        | B)\n"
+
+    def test_short_rules_still_use_two_thirds_limit(self):
+        # 'r : AAAAAAAAAAAAAAAAAA | BBBBBBBBBBBBBBBBBB' -> len=43.
+        # With column_limit=60: full=60 (fits), 2/3=40 (expands).
+        grammar = "r: AAAAAAAAAAAAAAAAAA | BBBBBBBBBBBBBBBBBB\n"
+        r = format_text(
+            grammar,
+            cfg(
+                align_colons="trailing",
+                allow_short_rules_on_a_single_line=True,
+                column_limit=60,
+            ),
+        )
+        assert "\n    | BBBBBBBBBBBBBBBBBB\n" in r
+
 
 # ---------------------------------------------------------------------------
 # align_trailing_comments

@@ -360,3 +360,101 @@ statement: "%ignore" expansions -> ignore
             assert line.index("|") == colon_col
         alias_cols = [ln.rindex("->") for ln in lines]
         assert len(set(alias_cols)) == 1
+
+    def test_multiline_delimited_blocks_indent_relative_to_colon(self):
+        """Multiline (...) and [...] indent internal | by +indent_width relative to ':'."""
+        grammar = """
+select_projections: STAR -> select_wildcard
+    | STAR COMMA (paren_projections | aliased_projections) -> select_wildcard_first
+    | [opt_a | opt_b] -> opt_proj
+"""
+        config = FormatterConfig(
+            align_colons="trailing",
+            align_pipes_with_colon=True,
+            align_labels=True,
+            indent_width=4,
+            allow_short_blocks_on_a_single_line=False,
+            allow_short_rules_on_a_single_line=False,
+        )
+        lines = format_text(grammar, config).splitlines()
+        colon_col = lines[0].index(":")
+        assert lines[1].index("|") == colon_col
+        assert lines[2].index("|") == colon_col + 4
+        assert lines[3].index("|") == colon_col
+        assert lines[4].index("|") == colon_col + 4
+        alias_cols = [ln.rindex("->") for ln in lines if "->" in ln]
+        assert len(alias_cols) == 3
+        assert len(set(alias_cols)) == 1
+
+    def test_nested_blocks_indentation_colon_relative_and_standard(self):
+        grammar = "rule: X (A | (B | C)) Y\n"
+
+        colon_rel = format_text(
+            grammar,
+            FormatterConfig(
+                align_colons="trailing",
+                align_pipes_with_colon=True,
+                indent_width=4,
+                allow_short_blocks_on_a_single_line=False,
+                allow_short_rules_on_a_single_line=False,
+            ),
+        ).splitlines()
+        colon_col = colon_rel[0].index(":")
+        assert colon_rel[1].index("|") == colon_col + 4
+        assert colon_rel[2].index("|") == colon_col + 8
+
+        spaces = format_text(
+            grammar,
+            FormatterConfig(
+                align_colons="trailing",
+                align_pipes_with_colon=False,
+                use_tab=False,
+                indent_width=4,
+                allow_short_blocks_on_a_single_line=False,
+                allow_short_rules_on_a_single_line=False,
+            ),
+        ).splitlines()
+        assert spaces[1].startswith("        | (B")
+        assert spaces[2].startswith("            | C)) Y")
+
+        tabs = format_text(
+            grammar,
+            FormatterConfig(
+                align_colons="trailing",
+                align_pipes_with_colon=False,
+                use_tab=True,
+                indent_width=4,
+                allow_short_blocks_on_a_single_line=False,
+                allow_short_rules_on_a_single_line=False,
+            ),
+        ).splitlines()
+        assert tabs[1].startswith("\t\t| (B")
+        assert tabs[2].startswith("\t\t\t| C)) Y")
+
+    def test_align_first_tokens_inside_multiline_block_uses_plain_pipe(self):
+        grammar = "long_rule: prefix (alpha | beta)\n    | gamma\n"
+        lines = format_text(
+            grammar,
+            FormatterConfig(
+                align_colons="trailing",
+                align_pipes_with_colon=True,
+                align_first_tokens=True,
+                indent_width=4,
+                allow_short_blocks_on_a_single_line=False,
+                allow_short_rules_on_a_single_line=False,
+            ),
+        ).splitlines()
+        colon_col = lines[0].index(":")
+        assert lines[1] == " " * (colon_col + 4) + "| beta)"
+        assert lines[2].startswith(" " * colon_col + "| gamma")
+
+    def test_ignore_directive_unaffected_by_delimited_block_state(self):
+        grammar = 'rule: "a"\n%ignore A | B\n'
+        formatted = format_text(
+            grammar,
+            FormatterConfig(
+                align_pipes_with_colon=True,
+                allow_short_blocks_on_a_single_line=True,
+            ),
+        )
+        assert "%ignore A\n| B\n" in formatted
