@@ -446,3 +446,35 @@ class TestReflowCommentsAndLineWrapping:
         assert "// #endregion" in lines
         assert "// Paragraph right after lint directive that continues on the very next comment" in lines
         assert format_text(formatted, cfg_reflow) == formatted
+
+    def test_short_block_with_internal_comment_stays_multiline_and_preserves_comment(self):
+        src = "r: A (B\n    // inner comment\n    | C)\n"
+        c = FormatterConfig(allow_short_blocks_on_a_single_line=True, align_pipes_with_colon=True)
+        once = format_text(src, c)
+        twice = format_text(once, c)
+        assert "// inner comment" in once
+        assert "| C)" in once
+        assert "(B | C)" not in once
+        assert once == twice
+
+    def test_outer_alternative_comment_does_not_block_clean_short_block(self):
+        src = "r: A\n    // outer comment\n    | B (C | D)\n"
+        c = FormatterConfig(allow_short_blocks_on_a_single_line=True, align_pipes_with_colon=True)
+        once = format_text(src, c)
+        twice = format_text(once, c)
+        assert "// outer comment" in once
+        assert "(C | D)" in once
+        assert once == twice
+
+    def test_multiline_block_first_alt_inline_comment_preserved_when_lifting(self):
+        src = "r: A (B // alt0 comment\n    | C)\n"
+        c = FormatterConfig(
+            allow_short_blocks_on_a_single_line=False,
+            lift_inline_comments=True,
+            align_pipes_with_colon=True,
+        )
+        once = format_text(src, c)
+        twice = format_text(once, c)
+        assert "// alt0 comment" in once
+        assert "| C)" in once
+        assert once == twice

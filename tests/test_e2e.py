@@ -81,9 +81,31 @@ class TestAPIEndToEnd:
         source = grammar_file.read_text(encoding="utf-8")
         _, stash_in = _parse_source(source)
         for lift in (True, False):
-            out = format_text(source, FormatterConfig(lift_inline_comments=lift))
-            _, stash_out = _parse_source(out)
-            assert len(stash_in.comments) == len(stash_out.comments)
+            for short_blocks in (False, True):
+                out = format_text(
+                    source,
+                    FormatterConfig(
+                        lift_inline_comments=lift,
+                        allow_short_blocks_on_a_single_line=short_blocks,
+                    ),
+                )
+                _, stash_out = _parse_source(out)
+                assert len(stash_in.comments) == len(stash_out.comments)
+
+    @pytest.mark.parametrize("grammar_file", _lark_files(), ids=lambda p: p.name)
+    def test_idempotency_short_blocks_and_align_pipes(self, grammar_file: Path):
+        """Formatting with short blocks and align_pipes_with_colon is idempotent."""
+        from lark_parser_formatter.config import FormatterConfig
+
+        cfg = FormatterConfig(
+            allow_short_blocks_on_a_single_line=True,
+            align_pipes_with_colon=True,
+            grouped_alignments=True,
+        )
+        source = grammar_file.read_text(encoding="utf-8")
+        once = format_text(source, cfg)
+        twice = format_text(once, cfg)
+        assert once == twice, f"{grammar_file.name} not idempotent with short_blocks + align_pipes_with_colon"
 
 
 # ---------------------------------------------------------------------------
